@@ -289,6 +289,13 @@ class MMR_Data {
 			$formats[] = null === $row['prepay_method'] ? null : '%s';
 		}
 
+		// 2.16: second company (pays half), written only when passed, so
+		// writers that know nothing about it (quick-add) leave it alone.
+		if ( array_key_exists( 'company2_id', $data ) ) {
+			$row['company2_id'] = ! empty( $data['company2_id'] ) ? (int) $data['company2_id'] : null;
+			$formats[] = null === $row['company2_id'] ? null : '%d';
+		}
+
 		// 2.12: payment-email contact, written only when passed (same reason
 		// as prepay_method). Empty strings store NULL.
 		foreach ( array( 'contact_name', 'contact_email' ) as $field ) {
@@ -2937,6 +2944,32 @@ class MMR_Data {
 				'type'          => $type,
 			);
 
+			// 2.16: two companies split the class 50/50 — one line each.
+			$split = isset( $class_rows[ $cid ] ) ? self::company_split( $class_rows[ $cid ] ) : array();
+			if ( $split ) {
+				$company_names = self::company_names();
+				// Money in grosze; an odd grosz goes to the first company.
+				$total = (int) round( (float) $row['to_bill'] * 100 );
+				$halves = array( $total - intdiv( $total, 2 ), intdiv( $total, 2 ) );
+				foreach ( $split as $i => $split_company ) {
+					$name = isset( $company_names[ $split_company ] ) ? (string) $company_names[ $split_company ] : '#' . $split_company;
+					$line = array_merge( $base, array(
+						'key'          => $cid . '@' . $split_company,
+						'student_id'   => 0,
+						'split'        => true,
+						'company_id'   => $split_company,
+						'company'      => $name,
+						'name'         => $name,
+						'payer_key'    => 'company:' . $split_company,
+						'amount'       => $halves[ $i ] / 100,
+						'lesson_count' => (int) $row['lesson_count'],
+					) );
+					$line['ineligible_reason'] = self::line_ineligible_reason( $line );
+					$lines[] = $line;
+				}
+				continue;
+			}
+
 			$per_member = ! empty( $row['pay_per_member'] ) && count( $row['members'] ) >= 2;
 			if ( ! $per_member ) {
 				$line = array_merge( $base, array(
@@ -2987,6 +3020,28 @@ class MMR_Data {
 	}
 
 	/**
+	 * The two companies of a class split 50/50 (2.16), or [] when it has one
+	 * payer. Not for a class billed per member (each member is the payer) or
+	 * a rozliczenie one (prepaid credit follows the class). The same test
+	 * decides the lines (billable_lines) and what an event covers
+	 * (line_keys_for_event), so the two never disagree.
+	 *
+	 * @param object $class Class row.
+	 * @return int[] [ company_id, company2_id ] or [].
+	 */
+	public static function company_split( $class ) {
+		$first = empty( $class->company_id ) ? 0 : (int) $class->company_id;
+		$second = empty( $class->company2_id ) ? 0 : (int) $class->company2_id;
+		if ( ! $first || ! $second || $first === $second
+			|| ! empty( $class->pay_per_member )
+			|| 'rozliczenie' === self::event_type_hint( $class->settle_method )
+		) {
+			return array();
+		}
+		return array( $first, $second );
+	}
+
+	/**
 	 * Why a line cannot be drafted, or '' when it can.
 	 *
 	 * @param array $line Billable line.
@@ -3011,22 +3066,38 @@ class MMR_Data {
 	 * Line keys an event covers, from its source and its classes.
 	 *
 	 * - source_kind `student` → the member lines "{class}:{student}";
-	 * - source_kind `class` / `company` → the class lines "{class}".
+	 * - source_kind `class` / `company` → the class lines "{class}";
+	 * - a class split between two companies (2.16) → "{class}@{company}":
+	 *   a `company` event covers its own company's half; any other event
+	 *   for the class (a whole-class one from before the split) covers both.
 	 * Events without a source cover nothing (they are invisible here).
 	 *
-	 * @param object $event      Event row.
-	 * @param array  $class_list Its classes (event_classes_map() entries).
+	 * @param object     $event      Event row.
+	 * @param array      $class_list Its classes (event_classes_map() entries).
+	 * @param array|null $class_rows id => class row, when the caller has them.
 	 * @return string[]
 	 */
-	public static function line_keys_for_event( $event, $class_list ) {
+	public static function line_keys_for_event( $event, $class_list, $class_rows = null ) {
 		$keys = array();
 		$kind = (string) $event->source_kind;
+		if ( null === $class_rows && ( 'class' === $kind || 'company' === $kind ) ) {
+			$class_rows = self::classes_by_ids( wp_list_pluck( (array) $class_list, 'id' ) );
+		}
 		foreach ( (array) $class_list as $class ) {
 			$cid = (int) $class['id'];
 			if ( 'student' === $kind ) {
 				$keys[] = $cid . ':' . (int) $event->source_id;
 			} elseif ( 'class' === $kind || 'company' === $kind ) {
-				$keys[] = (string) $cid;
+				$split = isset( $class_rows[ $cid ] ) ? self::company_split( $class_rows[ $cid ] ) : array();
+				if ( ! $split ) {
+					$keys[] = (string) $cid;
+				} elseif ( 'company' === $kind && in_array( (int) $event->source_id, $split, true ) ) {
+					$keys[] = $cid . '@' . (int) $event->source_id;
+				} else {
+					foreach ( $split as $split_company ) {
+						$keys[] = $cid . '@' . $split_company;
+					}
+				}
 			}
 		}
 		return array_values( array_unique( $keys ) );
@@ -3054,11 +3125,17 @@ class MMR_Data {
 			return array();
 		}
 		$classes = self::event_classes_map( wp_list_pluck( $events, 'id' ) );
+		// Class rows once for every event (the 2.16 company split needs them).
+		$class_ids = array();
+		foreach ( $classes as $list ) {
+			$class_ids = array_merge( $class_ids, wp_list_pluck( $list, 'id' ) );
+		}
+		$class_rows = self::classes_by_ids( $class_ids );
 
 		$map = array();
 		foreach ( $events as $event ) {
 			$list = isset( $classes[ (int) $event->id ] ) ? $classes[ (int) $event->id ] : array();
-			$event->line_keys = self::line_keys_for_event( $event, $list );
+			$event->line_keys = self::line_keys_for_event( $event, $list, $class_rows );
 			foreach ( $event->line_keys as $key ) {
 				$map[ $key ][] = $event;
 			}
@@ -3132,11 +3209,13 @@ class MMR_Data {
 		if ( $first['student_id'] ) {
 			$source_kind = 'student';
 			$source_id = (int) $first['student_id'];
-		} elseif ( 1 === count( $lines ) ) {
+		} elseif ( 1 === count( $lines ) && empty( $first['split'] ) ) {
 			$source_kind = 'class';
 			$source_id = (int) $first['class_id'];
 		} else {
-			// Several class lines with one payer key share one company.
+			// Several class lines with one payer key share one company; a
+			// company's half of a split class (2.16) is a company event too —
+			// the company is what tells the two halves apart.
 			$source_kind = 'company';
 			$source_id = (int) $first['company_id'];
 		}
@@ -3149,6 +3228,9 @@ class MMR_Data {
 			if ( ! empty( $first['own_company'] ) && '' !== $first['company'] ) {
 				$who_text .= ' · ' . $first['company'];
 			}
+		} elseif ( in_array( true, wp_list_pluck( $lines, 'split' ), true ) ) {
+			// 2.16: name the company, so "AWP32PH, Firma X" says which half.
+			$who_text = $first['company'];
 		}
 
 		$id = self::save_event( array(
@@ -3207,13 +3289,21 @@ class MMR_Data {
 
 		$keep = array();
 		$total = 0.0;
+		$class_rows = self::classes_by_ids( $class_ids );
 		foreach ( $class_ids as $cid ) {
-			$key = ( 'student' === $event->source_kind ) ? $cid . ':' . (int) $event->source_id : (string) $cid;
-			if ( ! isset( $by_key[ $key ] ) ) {
+			// The same keys coverage uses, so a split class's half (2.16)
+			// is found under "{class}@{company}".
+			$found = false;
+			foreach ( self::line_keys_for_event( $event, array( array( 'id' => (int) $cid ) ), $class_rows ) as $key ) {
+				if ( isset( $by_key[ $key ] ) ) {
+					$found = true;
+					$total += (float) $by_key[ $key ]['amount'];
+				}
+			}
+			if ( ! $found ) {
 				continue; // Lessons gone (or the class switched billing mode).
 			}
 			$keep[] = (int) $cid;
-			$total += (float) $by_key[ $key ]['amount'];
 		}
 
 		if ( empty( $keep ) ) {
@@ -3225,13 +3315,23 @@ class MMR_Data {
 		$data['class_ids'] = $keep;
 		$data['amount'] = round( $total, 2 );
 		$data['lines_total'] = round( $total, 2 );
-		if ( 'student' !== $event->source_kind ) {
+		// A company's half of a split class (2.16) keeps its company source —
+		// turning it into a class event would make it cover both halves.
+		$split_half = false;
+		if ( 'company' === $event->source_kind ) {
+			foreach ( $keep as $cid ) {
+				if ( isset( $class_rows[ $cid ] ) && in_array( (int) $event->source_id, self::company_split( $class_rows[ $cid ] ), true ) ) {
+					$split_half = true;
+				}
+			}
+		}
+		if ( 'student' !== $event->source_kind && ! $split_half ) {
 			if ( 1 === count( $keep ) ) {
 				$data['source_kind'] = 'class';
 				$data['source_id'] = $keep[0];
 			} else {
 				$data['source_kind'] = 'company';
-				$data['source_id'] = $by_key[ (string) $keep[0] ]['company_id'];
+				$data['source_id'] = isset( $class_rows[ $keep[0] ] ) ? (int) $class_rows[ $keep[0] ]->company_id : 0;
 			}
 		}
 		self::save_event( $data, (int) $event->id );

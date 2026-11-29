@@ -234,6 +234,9 @@ class MMR_Import {
 			// Resolve the class's company link (by ref or name), if any.
 			$cref = isset( $class['company_ref'] ) ? (string) $class['company_ref'] : ( isset( $class['company'] ) ? (string) $class['company'] : '' );
 			$company_id = ( '' !== $cref && isset( $company_map[ $cref ] ) ) ? $company_map[ $cref ] : 0;
+			// 2.16: optional second company (pays half).
+			$cref2 = isset( $class['company2_ref'] ) ? (string) $class['company2_ref'] : '';
+			$company2_id = ( '' !== $cref2 && isset( $company_map[ $cref2 ] ) ) ? $company_map[ $cref2 ] : 0;
 
 			$id = MMR_Data::save_class( array(
 				'name'          => $name,
@@ -241,6 +244,7 @@ class MMR_Import {
 				'client_type'   => isset( $class['client_type'] ) ? sanitize_text_field( $class['client_type'] ) : '',
 				'settle_method' => isset( $class['settle_method'] ) ? sanitize_text_field( $class['settle_method'] ) : '',
 				'company_id'    => $company_id,
+				'company2_id'   => ( $company2_id && $company2_id !== $company_id ) ? $company2_id : 0,
 				// Absent in v4 exports — 0 keeps the class billed as one line.
 				'pay_per_member' => empty( $class['pay_per_member'] ) ? 0 : 1,
 				// Absent before v8 exports — NULL reads as invoice. save_class()
@@ -456,6 +460,7 @@ class MMR_Import {
 				'fee'           => (float) $c->fee,
 				'client_type'   => $c->client_type,
 				'company_ref'   => ( $c->company_id && isset( $company_ref[ (int) $c->company_id ] ) ) ? $company_ref[ (int) $c->company_id ] : null,
+				'company2_ref'  => ( $c->company2_id && isset( $company_ref[ (int) $c->company2_id ] ) ) ? $company_ref[ (int) $c->company2_id ] : null,
 				'settle_method' => $c->settle_method,
 				'pay_per_member' => (int) $c->pay_per_member,
 				// v8 (2.10): NULL = invoice.

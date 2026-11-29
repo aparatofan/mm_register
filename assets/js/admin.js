@@ -266,6 +266,8 @@
 				row.addEventListener( 'mousedown', function ( e ) {
 					e.preventDefault();
 					input.value = item.name;
+					// Listeners that mirror the field (the class company_id) hear it.
+					input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 					hide( input );
 				} );
 				box.appendChild( row );

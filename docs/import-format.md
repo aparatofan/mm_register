@@ -116,6 +116,7 @@ its class via `class_ref` or `class_name`). Unknown references produce a
 | `fee` | number | price per lesson for the whole class |
 | `client_type` | string | free text (`private`, `AWP`, `PWC`, …) |
 | `company_ref` | string \| null | reference (or exact name) of a company; omit/`null` for private students |
+| `company2_ref` | string \| null | (2.16) a second company paying half — Settlement bills the class as two lines, 50/50; omit/`null` for one payer |
 | `settle_method` | string | `invoice` / `REVOLUT` / `rozliczenie` / other |
 | `pay_per_member` | 0 \| 1 | optional, default 0. *Members pay separately*: the Settlement page offers one billable line (and one draft event) per member instead of one for the class |
 | `prepay_method` | `"invoice"` \| `"revolut"` \| `"cash"` \| null | optional (v8). *Prepayments are paid by* — the type of each prepaid payment's event. Absent, `null` or anything else = invoice |

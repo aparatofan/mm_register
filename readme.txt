@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.15.0
+Stable tag: 2.16.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,16 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.16.0 =
+* Two companies per class, 50/50: a class can have a "Second company — pays
+  half". Settlement then shows one line per company (half the class's
+  to-bill each; an odd grosz goes to the first company) and drafts one
+  invoice event per company — "AWP32PH, Company X". Not for classes billed
+  per member or rozliczenie classes. An event made for the whole class
+  before the split still counts as covering both halves.
+* Class form: both company fields are type-to-search.
+* DB 2.11: classes.company2_id (NULL for every existing class).
 
 = 2.15.0 =
 * Fix: a member's own event (Members pay separately) now gets the member's
