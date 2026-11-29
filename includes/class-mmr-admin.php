@@ -876,7 +876,7 @@ class MMR_Admin {
 	/** Send the ticked reminders or thank-yous. */
 	protected function post_email_send() {
 		$back = array( 'view' => 'emails' );
-		$kind = 'thanks' === $this->text( 'kind' ) ? 'thanks' : 'reminder';
+		$kind = in_array( $this->text( 'kind' ), array( 'request', 'thanks' ), true ) ? $this->text( 'kind' ) : 'reminder';
 		$ids = isset( $_POST['event_ids'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['event_ids'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
 		if ( empty( $ids ) ) {
 			$this->redirect( 'events', 'nothing', $back );
@@ -888,11 +888,15 @@ class MMR_Admin {
 
 		$parts = array();
 		if ( $report['sent'] ) {
-			$parts[] = 'thanks' === $kind
+			$sent_labels = array(
 				/* translators: %d: number of e-mails. */
-				? sprintf( _n( '%d thank-you e-mail sent.', '%d thank-you e-mails sent.', $report['sent'], 'mm-register' ), $report['sent'] )
+				'request'  => _n( '%d payment request sent.', '%d payment requests sent.', $report['sent'], 'mm-register' ),
 				/* translators: %d: number of e-mails. */
-				: sprintf( _n( '%d reminder sent.', '%d reminders sent.', $report['sent'], 'mm-register' ), $report['sent'] );
+				'reminder' => _n( '%d reminder sent.', '%d reminders sent.', $report['sent'], 'mm-register' ),
+				/* translators: %d: number of e-mails. */
+				'thanks'   => _n( '%d thank-you e-mail sent.', '%d thank-you e-mails sent.', $report['sent'], 'mm-register' ),
+			);
+			$parts[] = sprintf( $sent_labels[ $kind ], $report['sent'] );
 		}
 		if ( $report['failed'] ) {
 			/* translators: %d: number of e-mails. */
@@ -923,7 +927,7 @@ class MMR_Admin {
 
 	/** Send a sample of one template to the owner. */
 	protected function post_email_test() {
-		$kind = 'thanks' === $this->text( 'kind' ) ? 'thanks' : 'reminder';
+		$kind = in_array( $this->text( 'kind' ), array( 'request', 'thanks' ), true ) ? $this->text( 'kind' ) : 'reminder';
 		$settings = MMR_Mail::settings();
 		$to = '' !== $settings['reply_to'] ? $settings['reply_to'] : wp_get_current_user()->user_email;
 		$ok = MMR_Mail::send_test( $kind, $to );

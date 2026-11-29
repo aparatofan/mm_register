@@ -104,8 +104,9 @@ build step.**
   are logged in `mmr_bank_lines` (no account numbers stored), so a statement
   overlapping an earlier one never applies a payment twice. The uploaded file
   itself is only kept in a per-user transient for two hours.
-- **Payment e-mails (2.12)** — *Events → Payment e-mails* sends payment
-  reminders and thank-yous in The Blue Tree house style (header image
+- **Payment e-mails (2.12, requests 2.13)** — *Events → Payment e-mails*
+  sends payment requests for newly issued invoices (once each, listed until
+  sent, 60-day window), payment reminders and thank-yous in The Blue Tree house style (header image
   `assets/img/tbt-email-header.jpg`, inline-styled table layout, plain-text
   alternative). Recipients come from an event's classes: the class's
   **payment contact** (`contact_name` / `contact_email`) when set, otherwise —

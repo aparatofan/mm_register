@@ -1,7 +1,8 @@
 <?php
 /**
- * Payment emails (2.12): reminders for unpaid events and thank-yous for paid
- * ones, in The Blue Tree's house style.
+ * Payment emails (2.12): payment requests for newly issued events (2.13),
+ * reminders for unpaid ones and thank-yous for paid ones, in The Blue Tree's
+ * house style.
  *
  * Who receives an event's email is worked out from its classes: a class's
  * payment contact when set, otherwise — for a one-to-one class with no
@@ -48,6 +49,9 @@ class MMR_Mail {
 			'remind_after'     => 7,
 			'remind_every'     => 7,
 			'payment_details'  => '',
+			'request_subject'  => 'Payment for your English lessons: {document}',
+			'request_heading'  => 'Hello {name},',
+			'request_body'     => "Here is the payment for your English lessons. You can find the details below.\n\nPlease pay by {due_date}. Thank you!",
 			'reminder_subject' => 'Friendly reminder: payment for {document}',
 			'reminder_heading' => 'Hello {name},',
 			'reminder_body'    => "This is a short reminder about the payment for your English lessons. We have not received it yet.\n\nYou can find the details below. If you have already paid, thank you — please ignore this email.",
@@ -101,6 +105,7 @@ class MMR_Mail {
 				case 'header_image':
 					$out[ $key ] = esc_url_raw( trim( (string) $value ) );
 					break;
+				case 'request_body':
 				case 'reminder_body':
 				case 'thanks_body':
 				case 'signature':
@@ -232,7 +237,7 @@ class MMR_Mail {
 	 * Email history per event: reminders (count, last) and thanks (last).
 	 *
 	 * @param int[] $event_ids Event IDs.
-	 * @return array event ID => reminders, last_reminder, thanked, failed.
+	 * @return array event ID => requested, reminders, last_reminder, thanked, failed.
 	 */
 	public static function history( array $event_ids ) {
 		global $wpdb;
@@ -252,7 +257,7 @@ class MMR_Mail {
 		foreach ( $rows as $row ) {
 			$id = (int) $row->event_id;
 			if ( ! isset( $out[ $id ] ) ) {
-				$out[ $id ] = array( 'reminders' => 0, 'last_reminder' => '', 'thanked' => '', 'failed' => '' );
+				$out[ $id ] = array( 'requested' => '', 'reminders' => 0, 'last_reminder' => '', 'thanked' => '', 'failed' => '' );
 			}
 			if ( ! (int) $row->ok ) {
 				$out[ $id ]['failed'] = max( $out[ $id ]['failed'], (string) $row->last_at );
@@ -261,6 +266,8 @@ class MMR_Mail {
 				$out[ $id ]['last_reminder'] = (string) $row->last_at;
 			} elseif ( 'thanks' === $row->kind ) {
 				$out[ $id ]['thanked'] = (string) $row->last_at;
+			} elseif ( 'request' === $row->kind ) {
+				$out[ $id ]['requested'] = (string) $row->last_at;
 			}
 		}
 		return $out;
@@ -277,6 +284,10 @@ class MMR_Mail {
 			return '';
 		}
 		$parts = array();
+		if ( $history['requested'] ) {
+			/* translators: %s: date. */
+			$parts[] = sprintf( __( 'Requested %s', 'mm-register' ), mmr_date_label( substr( $history['requested'], 0, 10 ) ) );
+		}
 		if ( $history['reminders'] ) {
 			$parts[] = sprintf(
 				/* translators: 1: number of reminders, 2: date. */
@@ -289,7 +300,7 @@ class MMR_Mail {
 			/* translators: %s: date. */
 			$parts[] = sprintf( __( 'Thanked %s', 'mm-register' ), mmr_date_label( substr( $history['thanked'], 0, 10 ) ) );
 		}
-		if ( $history['failed'] && ( ! $history['thanked'] || $history['failed'] > $history['thanked'] ) && $history['failed'] > $history['last_reminder'] ) {
+		if ( $history['failed'] && $history['failed'] > max( $history['thanked'], $history['last_reminder'], $history['requested'] ) ) {
 			/* translators: %s: date. */
 			$parts[] = sprintf( __( 'E-mail failed %s', 'mm-register' ), mmr_date_label( substr( $history['failed'], 0, 10 ) ) );
 		}
@@ -348,6 +359,28 @@ class MMR_Mail {
 	}
 
 	/**
+	 * Issued, unpaid events from the last 60 days whose payment request has
+	 * not been sent yet (2.13) — typically the month's invoices right after
+	 * settlement.
+	 *
+	 * @return array[]
+	 */
+	public static function request_candidates() {
+		global $wpdb;
+		$since = gmdate( 'Y-m-d', strtotime( current_time( 'Y-m-d' ) . ' -60 days' ) );
+		$table = MMR_DB::table( 'events' );
+		$log = MMR_DB::table( 'event_emails' );
+		$events = $wpdb->get_results( $wpdb->prepare(
+			"SELECT e.* FROM {$table} e
+			 WHERE e.paid = 0 AND e.is_draft = 0 AND e.type IN ('invoice','revolut','cash') AND e.issue_date >= %s
+			   AND NOT EXISTS ( SELECT 1 FROM {$log} l WHERE l.event_id = e.id AND l.kind = 'request' AND l.ok = 1 )
+			 ORDER BY e.issue_date DESC, e.id DESC",
+			$since
+		) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		return self::decorate( $events, 'request' );
+	}
+
+	/**
 	 * Events paid in the last 60 days that have not been thanked.
 	 *
 	 * @return array[]
@@ -391,12 +424,12 @@ class MMR_Mail {
 			$out[] = array(
 				'event'      => $event,
 				'amount'     => $amount,
-				'due_amount' => 'reminder' === $kind ? $amount - $paid_part : $amount,
-				'paid_part'  => 'reminder' === $kind ? $paid_part : 0,
+				'due_amount' => 'thanks' !== $kind ? $amount - $paid_part : $amount,
+				'paid_part'  => 'thanks' !== $kind ? $paid_part : 0,
 				'to'         => $recipients[ $id ]['to'],
 				'reason'     => $recipients[ $id ]['reason'],
 				'history'    => $hist,
-				'due'        => 'thanks' === $kind || ! $hist || '' === $hist['last_reminder'] || $hist['last_reminder'] <= $recent,
+				'due'        => 'reminder' !== $kind || ! $hist || '' === $hist['last_reminder'] || $hist['last_reminder'] <= $recent,
 			);
 		}
 		return $out;
@@ -410,14 +443,20 @@ class MMR_Mail {
 	 * Send reminders or thank-yous for a set of events. Events going to the
 	 * same address are combined into one message.
 	 *
-	 * @param string $kind      reminder | thanks.
+	 * @param string $kind      request | reminder | thanks.
 	 * @param int[]  $event_ids Event IDs.
 	 * @param string $paid_on   For thanks from a bank line: the bank date.
 	 * @return array sent (messages), events (count), skipped[] (messages), failed[] (addresses).
 	 */
 	public static function send_for_events( $kind, array $event_ids, $paid_on = '' ) {
 		$report = array( 'sent' => 0, 'events' => 0, 'skipped' => array(), 'failed' => array() );
-		$candidates = 'thanks' === $kind ? self::thanks_rows( $event_ids ) : self::reminder_rows( $event_ids );
+		if ( 'thanks' === $kind ) {
+			$candidates = self::thanks_rows( $event_ids );
+		} elseif ( 'request' === $kind ) {
+			$candidates = self::request_rows( $event_ids );
+		} else {
+			$candidates = self::reminder_rows( $event_ids );
+		}
 
 		$groups = array();
 		foreach ( $candidates as $row ) {
@@ -465,6 +504,26 @@ class MMR_Mail {
 			}
 		}
 		return self::decorate( $events, 'reminder' );
+	}
+
+	/**
+	 * Payment-request rows for chosen events, re-checked: still unpaid,
+	 * issued, and no request sent yet.
+	 *
+	 * @param int[] $event_ids Event IDs.
+	 * @return array[]
+	 */
+	protected static function request_rows( array $event_ids ) {
+		$event_ids = array_unique( array_map( 'absint', $event_ids ) );
+		$history = self::history( $event_ids );
+		$events = array();
+		foreach ( $event_ids as $id ) {
+			$event = MMR_Data::event( $id );
+			if ( $event && ! (int) $event->paid && ! (int) $event->is_draft && in_array( $event->type, array( 'invoice', 'revolut', 'cash' ), true ) && empty( $history[ $id ]['requested'] ) ) {
+				$events[] = $event;
+			}
+		}
+		return self::decorate( $events, 'request' );
 	}
 
 	/**
@@ -532,7 +591,7 @@ class MMR_Mail {
 	/**
 	 * Send a sample of one template to an address.
 	 *
-	 * @param string $kind  reminder | thanks.
+	 * @param string $kind  request | reminder | thanks.
 	 * @param string $email Address.
 	 * @return bool
 	 */
@@ -551,6 +610,7 @@ class MMR_Mail {
 	public static function sample_rows( $kind ) {
 		$event = (object) array(
 			'id'         => 0,
+			'source_period' => gmdate( 'Y-m', strtotime( current_time( 'Y-m-01' ) . ' -1 month' ) ),
 			'doc_number' => 'eFA/2026/11/02/17/KSeF',
 			'payer_label' => 'Sample',
 			'issue_date' => current_time( 'Y-m-d' ),
@@ -584,7 +644,7 @@ class MMR_Mail {
 	/**
 	 * Build subject, HTML and plain text for one recipient.
 	 *
-	 * @param string  $kind    reminder | thanks.
+	 * @param string  $kind    request | reminder | thanks.
 	 * @param string  $name    Recipient's full name.
 	 * @param array[] $rows    Rows: event, amount, due_amount, paid_part.
 	 * @param string  $paid_on Bank date for thanks ('' = each event's paid date).
@@ -592,7 +652,8 @@ class MMR_Mail {
 	 */
 	public static function render( $kind, $name, array $rows, $paid_on = '' ) {
 		$s = self::settings();
-		$is_reminder = ( 'reminder' === $kind );
+		// Requests and reminders both ask for money: amount due, How to pay.
+		$is_reminder = ( 'thanks' !== $kind );
 		$total = 0;
 		$docs = array();
 		foreach ( $rows as $row ) {
@@ -600,6 +661,14 @@ class MMR_Mail {
 			$docs[] = self::doc_label( $row['event'] );
 		}
 		$first = $rows[0]['event'];
+		$months = array();
+		foreach ( $rows as $row ) {
+			$period = isset( $row['event']->source_period ) ? mmr_sanitize_period( (string) $row['event']->source_period ) : null;
+			if ( $period ) {
+				$months[ $period ] = mmr_period_label( $period );
+			}
+		}
+		ksort( $months );
 		$vars = array(
 			'{name}'       => self::first_name( $name ),
 			'{full_name}'  => trim( (string) $name ),
@@ -607,6 +676,10 @@ class MMR_Mail {
 			'{amount}'     => MMR_Bank::money( $total ),
 			'{issue_date}' => mmr_date_label( $first->issue_date ),
 			'{paid_date}'  => mmr_date_label( '' !== $paid_on ? $paid_on : (string) $first->paid_date ),
+			// Pay-by date: the issue date plus the "remind after" days, so the
+			// first reminder never comes before the date the e-mail promised.
+			'{due_date}'   => mmr_date_label( gmdate( 'Y-m-d', strtotime( $first->issue_date . ' +' . (int) $s['remind_after'] . ' days' ) ) ),
+			'{month}'      => implode( ', ', $months ),
 		);
 
 		$subject = strtr( $s[ $kind . '_subject' ], $vars );
@@ -621,6 +694,11 @@ class MMR_Mail {
 			$label = self::doc_label( $event );
 			if ( $is_reminder ) {
 				$detail = sprintf( /* translators: %s: date. */ __( 'issued %s', 'mm-register' ), mmr_date_label( $event->issue_date ) );
+				$period = isset( $event->source_period ) ? mmr_sanitize_period( (string) $event->source_period ) : null;
+				if ( $period ) {
+					/* translators: %s: month, e.g. "November 2026". */
+					$detail .= ' · ' . sprintf( __( 'lessons in %s', 'mm-register' ), mmr_period_label( $period ) );
+				}
 				if ( $row['paid_part'] > 0 ) {
 					$detail .= ' · ' . sprintf( /* translators: 1: paid so far, 2: full amount. */ __( '%1$s of %2$s already paid', 'mm-register' ), MMR_Bank::money( $row['paid_part'] ), MMR_Bank::money( $row['amount'] ) );
 				}

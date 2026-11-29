@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.12.0
+Stable tag: 2.13.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,17 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.13.0 =
+* Payment requests: a third e-mail, "New payment requests" at the top of
+  Events → Payment e-mails — issued, unpaid invoices from the last 60 days
+  whose request has not been sent (all ticked). Same look as the reminder:
+  invoice table with the lessons' month, "How to pay" box, and a pay-by date
+  ({due_date} = issue date + "remind after" days). Sent once per invoice.
+* New placeholders {due_date} and {month}; the invoice table names the month
+  the lessons were in when the invoice came from Settlement.
+* The class payment contact is always used when filled in (e.g. a child's
+  parent on a one-to-one class) — the form now says so. No DB change.
 
 = 2.12.0 =
 * Events → Payment e-mails: reminders for unpaid invoices and thank-you
