@@ -182,8 +182,9 @@
 
 /* 11 columns at 1280 px: everything that has a known width is pinned so the
    Who column keeps whatever is left, and the table never needs to scroll. */
+/* Type: wide enough for "Rozliczenie" on one line (2.17). */
 .mmr-events-table th:nth-child(1),
-.mmr-events-table td:nth-child(1) { width: 78px; }
+.mmr-events-table td:nth-child(1) { width: 104px; white-space: nowrap; }
 .mmr-events-table th:nth-child(2),
 .mmr-events-table td:nth-child(2) { width: 13%; }
 .mmr-events-table th:nth-child(3),
@@ -893,6 +894,10 @@
 .mmr-events .mmr-draft-chip { margin-left: 6px; }
 
 .mmr-settlement .mmr-events-chip.is-complete { border-color: #16803C; }
+.mmr-settlement .mmr-total-month.is-complete { border-color: #16803C; }
+.mmr-settlement .mmr-total-month.is-complete strong { color: #16803C; }
+.mmr-settle-filterbar .mmr-unsettled-toggle { white-space: nowrap; }
+.mmr-event-panel .mmr-credit-month { margin-top: 12px; }
 .mmr-settlement .mmr-create-remaining { margin-left: auto; }
 
 .mmr-settlement .mmr-select-col,

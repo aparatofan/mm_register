@@ -73,15 +73,28 @@ $lines_by_key = array();
 $class_lines = array(); // class_id => lines.
 $covered_count = 0;
 $remaining = 0;
+// 2.17: a line is *settled* once an issued (non-draft) event covers it —
+// a draft is still to bill. "To bill" in the header is what is left.
+$settled_keys = array(); // line_key => true.
+$left_to_bill = 0.0;
 foreach ( $lines as $line ) {
 	$lines_by_key[ $line['key'] ] = $line;
 	$class_lines[ $line['class_id'] ][] = $line;
 	if ( ! empty( $coverage[ $line['key'] ] ) ) {
 		$covered_count++;
+		foreach ( $coverage[ $line['key'] ] as $covering ) {
+			if ( ! (int) $covering->is_draft ) {
+				$settled_keys[ $line['key'] ] = true;
+			}
+		}
 	} elseif ( '' === $line['ineligible_reason'] ) {
 		$remaining++;
 	}
+	if ( ! isset( $settled_keys[ $line['key'] ] ) ) {
+		$left_to_bill += (float) $line['amount'];
+	}
 }
+$left_to_bill = round( $left_to_bill, 2 );
 
 // Per event: status, the current settlement figure of its lines, and drift.
 $event_info = array();
@@ -436,7 +449,11 @@ $line_attrs = function ( $line ) {
 				<span class="mmr-pill-label"><?php esc_html_e( 'Lessons', 'mm-register' ); ?>:</span> <strong class="mmr-pill-value"><?php echo (int) $month_lessons; ?></strong>
 			</span>
 			<span class="mmr-total-chip"><?php esc_html_e( 'Month total', 'mm-register' ); ?>: <strong><?php echo mmr_money_esc( $report['month_to_bill'] ); ?></strong></span>
-			<span class="mmr-total-chip mmr-total-month"><?php esc_html_e( 'To bill', 'mm-register' ); ?>: <strong><?php echo mmr_money_esc( $report['to_bill_total'] ); ?></strong></span>
+			<?php /* 2.17: what is still to bill — lines with no issued event yet; it falls to 0 as events are issued. */ ?>
+			<span class="mmr-total-chip mmr-total-month<?php echo ( $lines && $left_to_bill <= 0 ) ? ' is-complete' : ''; ?>"
+				title="<?php echo esc_attr( sprintf( /* translators: %s: the month's full to-bill figure. */ __( 'Not yet issued. The whole month: %s', 'mm-register' ), mmr_money( $report['to_bill_total'] ) ) ); ?>">
+				<?php esc_html_e( 'To bill', 'mm-register' ); ?>: <strong><?php echo mmr_money_esc( $left_to_bill ); ?></strong>
+			</span>
 			<?php if ( $lines ) : ?>
 				<span class="mmr-total-chip mmr-events-chip<?php echo ( $covered_count === count( $lines ) ) ? ' is-complete' : ''; ?>">
 					<?php
@@ -562,6 +579,66 @@ $line_attrs = function ( $line ) {
 					</tr>
 				</tfoot>
 			</table>
+			<?php
+			// 2.17: a rozliczenie event draws down prepaid credit — show the
+			// month of that credit (before, top-ups, lessons, after) per line,
+			// so the draw-down is checked before Confirm rozliczenie.
+			$p_credit_rows = array();
+			if ( 'rozliczenie' === $p_type ) {
+				$p_credit_ids = array();
+				foreach ( $pe->line_keys as $key ) {
+					$p_credit_ids[] = (int) $key; // "12" or "12:34" → class 12.
+				}
+				$p_credit_classes = MMR_Data::classes_by_ids( $p_credit_ids );
+				foreach ( $pe->line_keys as $key ) {
+					$parts = explode( ':', $key );
+					$cid = (int) $parts[0];
+					$sid = isset( $parts[1] ) ? (int) $parts[1] : 0;
+					if ( $sid && ( ! isset( $p_credit_classes[ $cid ] ) || ! MMR_Data::is_per_member_credit( $p_credit_classes[ $cid ] ) ) ) {
+						$sid = 0; // A pot class: the class's own balance.
+					}
+					$month = MMR_Data::credit_month( $cid, $sid, $period );
+					$pl = isset( $lines_by_key[ $key ] ) ? $lines_by_key[ $key ] : null;
+					$p_credit_rows[] = array(
+						'name'  => $pl ? ( $pl['student_id'] ? $pl['name'] : $pl['class_name'] ) : ( isset( $p_class_names[ $cid ] ) ? $p_class_names[ $cid ] : '#' . $cid ),
+						'month' => $month,
+					);
+				}
+			}
+			?>
+			<?php if ( $p_credit_rows ) : ?>
+				<table class="mmr-subtable mmr-credit-month">
+					<thead>
+						<tr>
+							<th><?php esc_html_e( 'Prepaid credit', 'mm-register' ); ?></th>
+							<th class="mmr-num"><?php esc_html_e( 'Before this month', 'mm-register' ); ?></th>
+							<th class="mmr-num"><?php esc_html_e( 'Top-ups', 'mm-register' ); ?></th>
+							<th class="mmr-num"><?php esc_html_e( 'Lessons this month', 'mm-register' ); ?></th>
+							<th class="mmr-num"><?php esc_html_e( 'After', 'mm-register' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $p_credit_rows as $cr ) : $m = $cr['month']; ?>
+							<tr>
+								<td><?php echo esc_html( $cr['name'] ); ?></td>
+								<?php if ( null === $m ) : ?>
+									<td colspan="4" class="mmr-muted"><?php esc_html_e( 'No prepaid credit recorded.', 'mm-register' ); ?></td>
+								<?php else : ?>
+									<td class="mmr-num"><?php echo esc_html( $credit_money( $m['before'] ) ); ?></td>
+									<td class="mmr-num"><?php echo $m['topups'] ? esc_html( $credit_money( $m['topups'], true ) ) : '—'; ?></td>
+									<td class="mmr-num">
+										<?php
+										/* translators: 1: number of lessons, 2: amount drawn down. */
+										echo esc_html( sprintf( _n( '%1$d lesson · −%2$s', '%1$d lessons · −%2$s', $m['lessons'], 'mm-register' ), $m['lessons'], mmr_money( $m['lessons_sum'] / 100 ) ) );
+										?>
+									</td>
+									<td class="mmr-num"><strong class="<?php echo $m['after'] < 0 ? 'mmr-neg' : ''; ?>"><?php echo esc_html( $credit_money( $m['after'] ) ); ?></strong></td>
+								<?php endif; ?>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
 			<?php if ( '' !== $p_help ) : ?>
 				<p class="mmr-muted mmr-small"><?php echo esc_html( $p_help ); ?></p>
 			<?php endif; ?>
@@ -746,6 +823,7 @@ $line_attrs = function ( $line ) {
 				<option value="<?php echo esc_attr( $sm ); ?>"><?php echo esc_html( $sm ); ?></option>
 			<?php endforeach; ?>
 		</select>
+		<label class="mmr-check mmr-unsettled-toggle"><input type="checkbox" id="mmr-unsettled-filter"> <?php esc_html_e( 'Show not settled', 'mm-register' ); ?></label>
 		<button type="button" class="button" id="mmr-class-filter-clear" hidden><?php esc_html_e( 'Clear', 'mm-register' ); ?></button>
 		<span class="mmr-muted" id="mmr-class-filter-count" role="status" aria-live="polite"></span>
 	</div>
@@ -810,12 +888,20 @@ $line_attrs = function ( $line ) {
 					$is_split = ( $row_lines && ! empty( $row_lines[0]['split'] ) );
 					$member_lines = ( $row_lines && ( $row_lines[0]['student_id'] || $is_split ) ) ? $row_lines : array();
 					$class_line = ( $row_lines && ! $member_lines ) ? $row_lines[0] : null;
+					// 2.17: for "Show not settled" — any line still without an issued event.
+					$row_unsettled = false;
+					foreach ( $row_lines as $rl ) {
+						if ( ! isset( $settled_keys[ $rl['key'] ] ) ) {
+							$row_unsettled = true;
+						}
+					}
 					?>
 					<tr class="mmr-settle-row<?php echo $member_lines ? ' mmr-per-member' : ''; ?>"
 						data-sort-class="<?php echo esc_attr( $row['class_name'] ); ?>"
 						data-sort-company="<?php echo esc_attr( $row['company'] ?? '' ); ?>"
 						data-sort-method="<?php echo esc_attr( $row['settle_method'] ?? '' ); ?>"
-						data-class-total="<?php echo esc_attr( $row['to_bill'] ); ?>"<?php echo $class_line ? $line_attrs( $class_line ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in $line_attrs. ?>>
+						data-class-total="<?php echo esc_attr( $row['to_bill'] ); ?>"
+						data-unsettled="<?php echo $row_unsettled ? '1' : '0'; ?>"<?php echo $class_line ? $line_attrs( $class_line ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in $line_attrs. ?>>
 						<td class="mmr-select-cell"><?php if ( $class_line ) { $render_check_cell( $class_line ); } ?></td>
 						<td><strong><?php echo esc_html( $row['class_name'] ); ?></strong></td>
 						<td><?php echo esc_html( $row['client_type'] ); ?></td>
@@ -861,7 +947,7 @@ $line_attrs = function ( $line ) {
 							}
 						}
 						?>
-						<tr class="mmr-member-line"<?php echo $line_attrs( $ml ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in $line_attrs. ?>>
+						<tr class="mmr-member-line" data-settled="<?php echo isset( $settled_keys[ $ml['key'] ] ) ? '1' : '0'; ?>"<?php echo $line_attrs( $ml ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in $line_attrs. ?>>
 							<td class="mmr-select-cell"><?php $render_check_cell( $ml ); ?></td>
 							<td class="mmr-member-line__name"><?php echo esc_html( $ml['name'] ); ?></td>
 							<td></td>

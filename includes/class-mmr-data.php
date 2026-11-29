@@ -1458,6 +1458,45 @@ class MMR_Data {
 	}
 
 	/**
+	 * One month of a prepaid credit (2.17), for a rozliczenie event: the
+	 * balance going into the month, top-ups in it, the lessons it draws down
+	 * and the balance after. Read from the same ledger as the credit panel
+	 * (credit_ledger() / member_credit_ledger()), never stored.
+	 *
+	 * @param int    $class_id   Class ID.
+	 * @param int    $student_id Member in a per-member class, else 0.
+	 * @param string $period     Y-m.
+	 * @return array|null [ before, topups, lessons, lessons_sum, after ]
+	 *                    (money in grosze), or null without any payment.
+	 */
+	public static function credit_month( $class_id, $student_id, $period ) {
+		$period = mmr_sanitize_period( $period );
+		if ( ! $period ) {
+			return null;
+		}
+		$ledger = $student_id ? self::member_credit_ledger( $class_id, $student_id ) : self::credit_ledger( $class_id );
+		if ( empty( $ledger ) ) {
+			return null;
+		}
+		$start = $period . '-01';
+		$out = array( 'before' => 0, 'topups' => 0, 'lessons' => 0, 'lessons_sum' => 0, 'after' => 0 );
+		foreach ( $ledger as $item ) {
+			if ( $item['date'] < $start ) {
+				$out['before'] = $item['balance'];
+			} elseif ( substr( $item['date'], 0, 7 ) === $period ) {
+				if ( 'payment' === $item['kind'] ) {
+					$out['topups'] += $item['amount'];
+				} else {
+					$out['lessons']++;
+					$out['lessons_sum'] += -$item['amount'];
+				}
+			}
+		}
+		$out['after'] = $out['before'] + $out['topups'] - $out['lessons_sum'];
+		return $out;
+	}
+
+	/**
 	 * The one place that composes the balance chip text, so the Settlement
 	 * row and the credit panel always agree.
 	 *
