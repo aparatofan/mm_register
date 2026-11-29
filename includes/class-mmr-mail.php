@@ -210,6 +210,31 @@ class MMR_Mail {
 				'reason' => implode( ' ', $data['reasons'] ),
 			);
 		}
+
+		// A member's own event (source_kind `student`, 2.14 "members pay
+		// separately") belongs to that member: their e-mail, never the class
+		// contact — each member of the group gets their own message.
+		$e = MMR_DB::table( 'events' );
+		$s = MMR_DB::table( 'students' );
+		$members_own = $wpdb->get_results( $wpdb->prepare(
+			"SELECT e.id AS event_id, st.name, st.email, st.email_2
+			 FROM {$e} e JOIN {$s} st ON st.id = e.source_id
+			 WHERE e.source_kind = 'student' AND e.id IN ({$placeholders})",
+			$event_ids
+		) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		foreach ( $members_own as $member ) {
+			$email = is_email( (string) $member->email ) ? $member->email : ( is_email( (string) $member->email_2 ) ? $member->email_2 : '' );
+			$out[ (int) $member->event_id ] = '' !== $email
+				? array(
+					'to'     => array( array( 'name' => $member->name, 'email' => $email ) ),
+					'reason' => '',
+				)
+				: array(
+					'to'     => array(),
+					/* translators: %s: student name. */
+					'reason' => sprintf( __( 'No e-mail for %s — add it to the student.', 'mm-register' ), $member->name ),
+				);
+		}
 		return $out;
 	}
 
