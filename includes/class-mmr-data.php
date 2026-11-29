@@ -289,6 +289,16 @@ class MMR_Data {
 			$formats[] = null === $row['prepay_method'] ? null : '%s';
 		}
 
+		// 2.12: payment-email contact, written only when passed (same reason
+		// as prepay_method). Empty strings store NULL.
+		foreach ( array( 'contact_name', 'contact_email' ) as $field ) {
+			if ( array_key_exists( $field, $data ) ) {
+				$value = trim( (string) $data[ $field ] );
+				$row[ $field ] = '' === $value ? null : $value;
+				$formats[] = null === $row[ $field ] ? null : '%s';
+			}
+		}
+
 		if ( $id ) {
 			$wpdb->update( $table, $row, array( 'id' => $id ), $formats, array( '%d' ) );
 			return $id;

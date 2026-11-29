@@ -186,6 +186,7 @@ class MMR_DB {
 		$event_classes = self::table( 'event_classes' );
 		$class_credits = self::table( 'class_credits' );
 		$bank_lines = self::table( 'bank_lines' );
+		$event_emails = self::table( 'event_emails' );
 
 		$sql = array();
 
@@ -212,6 +213,9 @@ class MMR_DB {
 		// `prepay_method` (v2.7 / plugin 2.10): how a rozliczenie class's
 		// prepayments are paid — invoice|revolut|cash; NULL = invoice. No data
 		// migration: existing rows stay NULL.
+		// `contact_name` / `contact_email` (v2.9 / plugin 2.12): who receives
+		// payment emails for the class — set for group classes, where no single
+		// member is the payer. NULL = use the only member's own e-mail.
 		$sql[] = "CREATE TABLE {$classes} (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(190) NOT NULL,
@@ -221,6 +225,8 @@ class MMR_DB {
 			prepay_method VARCHAR(10) NULL DEFAULT NULL,
 			company_id BIGINT UNSIGNED NULL DEFAULT NULL,
 			pay_per_member TINYINT(1) NOT NULL DEFAULT 0,
+			contact_name VARCHAR(190) NULL DEFAULT NULL,
+			contact_email VARCHAR(190) NULL DEFAULT NULL,
 			notes TEXT NULL,
 			status ENUM('active','archived') NOT NULL DEFAULT 'active',
 			PRIMARY KEY  (id),
@@ -371,6 +377,21 @@ class MMR_DB {
 			KEY outcome (outcome)
 		) {$charset_collate};";
 
+		// Payment emails sent (v2.9): one row per message attempt — a
+		// reminder or a thank-you for an event — so the register can show
+		// "Reminded 2× · last 20 Nov" and never thank twice. `ok` = 0 records a
+		// failed send. Nothing existing changes.
+		$sql[] = "CREATE TABLE {$event_emails} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			event_id BIGINT UNSIGNED NOT NULL,
+			kind VARCHAR(10) NOT NULL,
+			recipient VARCHAR(190) NOT NULL,
+			ok TINYINT(1) NOT NULL DEFAULT 1,
+			sent_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00',
+			PRIMARY KEY  (id),
+			KEY event_kind (event_id, kind)
+		) {$charset_collate};";
+
 		foreach ( $sql as $statement ) {
 			dbDelta( $statement );
 		}
@@ -394,6 +415,7 @@ class MMR_DB {
 			'event_classes',
 			'class_credits',
 			'bank_lines',
+			'event_emails',
 		);
 	}
 
@@ -429,6 +451,7 @@ class MMR_DB {
 		delete_option( 'mmr_db_version' );
 		delete_option( 'mmr_bank_ignored_accounts' );
 		delete_option( 'mmr_bank_ignored_names' );
+		delete_option( 'mmr_email_settings' );
 	}
 
 	/**

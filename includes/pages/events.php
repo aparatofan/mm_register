@@ -60,6 +60,8 @@ $totals = MMR_Data::event_totals( $query_args );
 // Classes of every listed event, in one query — the edit modal restores the
 // exact chip selection from this, and legacy rows simply have none.
 $event_classes = MMR_Data::event_classes_map( wp_list_pluck( $events, 'id' ) );
+// Reminders / thank-yous already sent (2.12), shown under the payer.
+$email_history = MMR_Mail::history( wp_list_pluck( $events, 'id' ) );
 
 $type_labels = array(
 	'invoice' => __( 'invoice', 'mm-register' ),
@@ -172,6 +174,7 @@ if ( ! function_exists( 'mmr_events_sort_header' ) ) {
 			</form>
 			<button type="button" class="button button-primary mmr-open-modal" data-modal="mmr-event-modal" data-reset="1"><?php esc_html_e( '+ Add event', 'mm-register' ); ?></button>
 			<a class="button" href="<?php echo esc_url( mmr_page_url( 'events', array( 'view' => 'bank' ) ) ); ?>"><?php esc_html_e( 'Match bank statement', 'mm-register' ); ?></a>
+			<a class="button" href="<?php echo esc_url( mmr_page_url( 'events', array( 'view' => 'emails' ) ) ); ?>"><?php esc_html_e( 'Payment e-mails', 'mm-register' ); ?></a>
 		</div>
 		<div class="mmr-totals">
 			<span class="mmr-total-chip">
@@ -274,6 +277,10 @@ if ( ! function_exists( 'mmr_events_sort_header' ) ) {
 						<strong class="mmr-ellipsis" title="<?php echo esc_attr( $event->payer_label ); ?>"><?php echo esc_html( $event->payer_label ); ?></strong>
 						<?php if ( 'credit' === $event->source_kind ) : ?>
 							<span class="mmr-muted mmr-event-sub"><?php esc_html_e( 'Prepaid credit', 'mm-register' ); ?></span>
+						<?php endif; ?>
+						<?php $email_label = MMR_Mail::history_label( isset( $email_history[ (int) $event->id ] ) ? $email_history[ (int) $event->id ] : null ); ?>
+						<?php if ( '' !== $email_label ) : ?>
+							<span class="mmr-muted mmr-event-sub mmr-event-mail">✉ <?php echo esc_html( $email_label ); ?></span>
 						<?php endif; ?>
 					</td>
 					<td class="mmr-num"><strong><?php echo mmr_money_esc( $event->amount ); ?></strong></td>

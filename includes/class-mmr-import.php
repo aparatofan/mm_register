@@ -246,6 +246,9 @@ class MMR_Import {
 				// Absent before v8 exports — NULL reads as invoice. save_class()
 				// whitelists it; anything unknown is stored as NULL.
 				'prepay_method' => isset( $class['prepay_method'] ) ? sanitize_text_field( (string) $class['prepay_method'] ) : null,
+				// Absent before v9 exports — no payment contact.
+				'contact_name'  => isset( $class['contact_name'] ) ? sanitize_text_field( (string) $class['contact_name'] ) : '',
+				'contact_email' => isset( $class['contact_email'] ) ? sanitize_email( (string) $class['contact_email'] ) : '',
 				'notes'         => isset( $class['notes'] ) ? sanitize_textarea_field( $class['notes'] ) : '',
 				'status'        => ( isset( $class['status'] ) && 'archived' === $class['status'] ) ? 'archived' : 'active',
 			) );
@@ -375,7 +378,7 @@ class MMR_Import {
 		global $wpdb;
 
 		$out = array(
-			'version'        => 8,
+			'version'        => 9,
 			'exported_at'    => current_time( 'mysql' ),
 			'plugin_version' => MMR_VERSION,
 			'companies'      => array(),
@@ -448,6 +451,9 @@ class MMR_Import {
 				'pay_per_member' => (int) $c->pay_per_member,
 				// v8 (2.10): NULL = invoice.
 				'prepay_method' => ( null === $c->prepay_method || '' === $c->prepay_method ) ? null : (string) $c->prepay_method,
+				// v9 (2.12): payment-email contact.
+				'contact_name'  => null === $c->contact_name ? null : (string) $c->contact_name,
+				'contact_email' => null === $c->contact_email ? null : (string) $c->contact_email,
 				'notes'         => $c->notes,
 				'status'        => $c->status,
 				'members'       => $members,
