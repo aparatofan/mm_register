@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.17.0
+Stable tag: 2.17.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,11 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.17.1 =
+* Payment e-mails: when a class's members pay separately, each member's own
+  invoice goes to that member's e-mail — not the class payment contact, and
+  no longer skipped as "a group without a contact".
 
 = 2.17.0 =
 * Settlement "To bill" is now what is left: lines with no issued event yet
