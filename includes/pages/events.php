@@ -231,6 +231,19 @@ if ( ! function_exists( 'mmr_events_sort_header' ) ) {
 				$is_rozliczenie = ( 'rozliczenie' === $event->type );
 				$is_receivable = ! $is_draft && ! $is_rozliczenie;
 				$classes_of_event = isset( $event_classes[ (int) $event->id ] ) ? $event_classes[ (int) $event->id ] : array();
+				// 2.14: a member's own event shows the member's own settle
+				// method, so the form derives the same type the server will.
+				if ( 'student' === $event->source_kind && $classes_of_event ) {
+					$event_member_billing = MMR_Data::member_billing( wp_list_pluck( $classes_of_event, 'id' ) );
+					foreach ( $classes_of_event as $ci => $class_of_event ) {
+						$own = isset( $event_member_billing[ (int) $class_of_event['id'] ][ (int) $event->source_id ] ) ? $event_member_billing[ (int) $class_of_event['id'] ][ (int) $event->source_id ] : null;
+						if ( $own ) {
+							$method = MMR_Data::effective_member_method( $class_of_event['settle_method'], $own['settle_method'] );
+							$classes_of_event[ $ci ]['settle_method'] = $method;
+							$classes_of_event[ $ci ]['type_hint'] = MMR_Data::event_type_hint( $method );
+						}
+					}
+				}
 				// A pre-2.3 event has no classes and no free-text field — its
 				// whole "who" is the label. Show that label in the free-text
 				// box so it survives a re-save verbatim; never guess which

@@ -391,6 +391,26 @@ class MMR_Data {
 		return $out;
 	}
 
+	/**
+	 * The settle method a member's own line is billed with (2.14): their own
+	 * method when set, else the class's. Never for rozliczenie (prepaid
+	 * credit) on either side — that bookkeeping follows the class.
+	 *
+	 * @param string $class_method The class's settle method.
+	 * @param string $own_method   The member's own settle method ('' = none).
+	 * @return string
+	 */
+	public static function effective_member_method( $class_method, $own_method ) {
+		$own_method = trim( (string) $own_method );
+		if ( '' === $own_method
+			|| 'rozliczenie' === self::event_type_hint( $class_method )
+			|| 'rozliczenie' === self::event_type_hint( $own_method )
+		) {
+			return (string) $class_method;
+		}
+		return $own_method;
+	}
+
 	/* ---------------------------------------------------------------------
 	 * Prepaid credit (2.8) — rozliczenie classes only.
 	 *
@@ -2206,8 +2226,11 @@ class MMR_Data {
 	 * class names, so the form can say what is wrong instead of guessing —
 	 * a wrong type on a financial record is worse than one extra click.
 	 *
-	 * @param int[] $class_ids Class IDs.
-	 * @param array $map       Optional id => class row map, to save a query.
+	 * @param int[] $class_ids  Class IDs.
+	 * @param array $map        Optional id => class row map, to save a query.
+	 * @param int   $student_id 2.14: for a member's own event (source_kind
+	 *                          `student`), that member — their own settle
+	 *                          method, when set, stands in for the class's.
 	 * @return array {
 	 *     type     => resolved event type, '' when unresolved,
 	 *     resolved => bool,
@@ -2215,7 +2238,7 @@ class MMR_Data {
 	 *     classes  => names behind the reason (conflicting or unmapped),
 	 * }
 	 */
-	public static function derive_event_type( $class_ids, $map = null ) {
+	public static function derive_event_type( $class_ids, $map = null, $student_id = 0 ) {
 		$class_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $class_ids ) ) ) );
 		if ( empty( $class_ids ) ) {
 			return array( 'type' => '', 'resolved' => false, 'reason' => 'none', 'classes' => array() );
@@ -2223,6 +2246,8 @@ class MMR_Data {
 		if ( null === $map ) {
 			$map = self::classes_by_ids( $class_ids );
 		}
+		$student_id = (int) $student_id;
+		$member_billing = $student_id ? self::member_billing( $class_ids ) : array();
 
 		$hints = array();
 		$unmapped = array();
@@ -2231,7 +2256,11 @@ class MMR_Data {
 				continue;
 			}
 			$class = $map[ $class_id ];
-			$hint = self::event_type_hint( $class->settle_method );
+			$method = $class->settle_method;
+			if ( isset( $member_billing[ $class_id ][ $student_id ] ) ) {
+				$method = self::effective_member_method( $method, $member_billing[ $class_id ][ $student_id ]['settle_method'] );
+			}
+			$hint = self::event_type_hint( $method );
 			if ( '' === $hint ) {
 				$unmapped[] = $class->name;
 				continue;
@@ -2313,7 +2342,9 @@ class MMR_Data {
 			return $data;
 		}
 
-		$derived = self::derive_event_type( $verified, $map );
+		// A member's own event (2.14) takes the member's own settle method.
+		$member_id = ( 'student' === $source_kind && ! empty( $data['source_id'] ) ) ? (int) $data['source_id'] : 0;
+		$derived = self::derive_event_type( $verified, $map, $member_id );
 		if ( $derived['resolved'] ) {
 			$data['type'] = $derived['type'];
 		}
@@ -2930,10 +2961,8 @@ class MMR_Data {
 				// neither side of it is overridden here.
 				$own = isset( $member_billing[ $cid ][ $sid ] ) ? $member_billing[ $cid ][ $sid ] : null;
 				if ( $own && 'rozliczenie' !== $type ) {
-					if ( '' !== $own['settle_method'] && 'rozliczenie' !== self::event_type_hint( $own['settle_method'] ) ) {
-						$member_base['settle_method'] = $own['settle_method'];
-						$member_base['type'] = self::event_type_hint( $own['settle_method'] );
-					}
+					$member_base['settle_method'] = self::effective_member_method( $base['settle_method'], $own['settle_method'] );
+					$member_base['type'] = self::event_type_hint( $member_base['settle_method'] );
 					if ( $own['company_id'] ) {
 						$member_base['company_id'] = $own['company_id'];
 						$member_base['company'] = $own['company'];
