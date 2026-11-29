@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.14.0
+Stable tag: 2.15.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,19 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.15.0 =
+* Fix: a member's own event (Members pay separately) now gets the member's
+  own settle method as its type. It used to be re-derived from the class on
+  save (E4P3: an invoice member's event came out as Revolut). The Events form
+  shows the same type for such an event.
+* Settlement event panel: every event has an "Open draft" / "Open in Events"
+  button, whatever its type, so notes can be added before issuing. "Mark as
+  requested" is gone — a Revolut draft is issued by ticking Sent in Events.
+* Class form: the members' Own settle and Own company fields are
+  type-to-search (start of a name, Polish letters folded), like the student
+  picker, instead of browser datalists.
+* No database change.
 
 = 2.14.0 =
 * Members pay separately, each their own way: in a class's Members list a

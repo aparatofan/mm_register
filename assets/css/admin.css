@@ -781,7 +781,11 @@
 }
 .mmr-member-row--head { font-size: 12px; font-weight: 600; color: var(--mmr-muted); margin-bottom: 4px; }
 .mmr-member-picker { position: relative; min-width: 0; }
-.mmr-member-picker .mmr-member-search { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+.mmr-member-picker .mmr-member-search,
+.mmr-member-picker .mmr-text-pick { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+/* Own settle / Own company suggestions (2.15): wider than their column,
+   anchored right so they stay inside the modal. */
+.mmr-member-picker .mmr-text-pick-results { left: auto; min-width: 240px; }
 
 /* Prepaid credit repeater (2.8) — same pattern as the members repeater. */
 .mmr-credit-box[hidden] { display: none; }

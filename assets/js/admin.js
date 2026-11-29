@@ -195,6 +195,123 @@
 	}
 
 	/* ---------------------------------------------------------------
+	 * Type-to-search for plain text fields (2.15) — the members' Own
+	 * settle / Own company. The input still posts the name it shows; the
+	 * list only helps to find it (the server resolves a company by name,
+	 * exactly as before). Suggestions come from a
+	 * <script type="application/json" data-pick-source="…"> on the page.
+	 * Delegated, so rows cloned from the template later work too.
+	 * ------------------------------------------------------------- */
+	function initTextPickers() {
+		var sources = {};
+		document.querySelectorAll( 'script[data-pick-source]' ).forEach( function ( node ) {
+			var list = [];
+			try { list = JSON.parse( node.textContent ) || []; } catch ( err ) { list = []; }
+			sources[ node.getAttribute( 'data-pick-source' ) ] = list.map( function ( name ) {
+				return { name: String( name ), key: foldText( name ) };
+			} );
+		} );
+		if ( ! Object.keys( sources ).length ) { return; }
+		var activeIndex = -1;
+
+		function isPick( node ) {
+			return node && node.classList && node.classList.contains( 'mmr-text-pick' );
+		}
+		function boxOf( input ) {
+			return input.parentNode.querySelector( '.mmr-text-pick-results' );
+		}
+		function hide( input ) {
+			var box = boxOf( input );
+			if ( box ) { box.hidden = true; box.textContent = ''; }
+			activeIndex = -1;
+		}
+		function highlight( box ) {
+			var items = box.querySelectorAll( '.mmr-picker-item' );
+			items.forEach( function ( item, i ) { item.classList.toggle( 'is-active', i === activeIndex ); } );
+			if ( items[ activeIndex ] ) { items[ activeIndex ].scrollIntoView( { block: 'nearest' } ); }
+		}
+		function show( input ) {
+			var box = boxOf( input );
+			var source = input.getAttribute( 'data-pick-source' );
+			var list = sources[ source ] || [];
+			if ( ! box ) { return; }
+			box.textContent = '';
+			activeIndex = -1;
+			var words = foldText( input.value ).split( /\s+/ ).filter( Boolean );
+			var found = list.filter( function ( item ) {
+				return words.every( function ( w ) { return item.key.indexOf( w ) >= 0; } );
+			} );
+			// Names that start with what was typed come first; the rest keep their order.
+			if ( words.length ) {
+				var first = words[ 0 ];
+				found.sort( function ( a, b ) {
+					var aw = a.key.split( /\s+/ ).some( function ( p ) { return p.indexOf( first ) === 0; } ) ? 0 : 1;
+					var bw = b.key.split( /\s+/ ).some( function ( p ) { return p.indexOf( first ) === 0; } ) ? 0 : 1;
+					return aw - bw;
+				} );
+			}
+			if ( ! found.length ) {
+				// A settle method may be new text; a company must already exist.
+				if ( 'companies' === source && words.length ) {
+					box.appendChild( el( 'div', { 'class': 'mmr-picker-empty' }, i18n.noMatches || 'No matches' ) );
+					box.hidden = false;
+				} else {
+					box.hidden = true;
+				}
+				return;
+			}
+			found.forEach( function ( item ) {
+				var row = el( 'div', { 'class': 'mmr-picker-item' } );
+				row.appendChild( el( 'span', { 'class': 'mmr-pi-name' }, item.name ) );
+				row.addEventListener( 'mousedown', function ( e ) {
+					e.preventDefault();
+					input.value = item.name;
+					hide( input );
+				} );
+				box.appendChild( row );
+			} );
+			box.hidden = false;
+			if ( words.length ) {
+				activeIndex = 0;
+				highlight( box );
+			}
+		}
+
+		document.addEventListener( 'input', function ( e ) {
+			if ( isPick( e.target ) ) { show( e.target ); }
+		} );
+		document.addEventListener( 'focusin', function ( e ) {
+			if ( isPick( e.target ) ) { show( e.target ); }
+		} );
+		document.addEventListener( 'focusout', function ( e ) {
+			if ( isPick( e.target ) ) { hide( e.target ); }
+		} );
+		document.addEventListener( 'keydown', function ( e ) {
+			if ( ! isPick( e.target ) ) { return; }
+			var box = boxOf( e.target );
+			var open = box && ! box.hidden;
+			var items = open ? box.querySelectorAll( '.mmr-picker-item' ) : [];
+			if ( 'ArrowDown' === e.key || 'ArrowUp' === e.key ) {
+				e.preventDefault();
+				if ( ! open ) { show( e.target ); return; }
+				if ( ! items.length ) { return; }
+				activeIndex += ( 'ArrowDown' === e.key ) ? 1 : -1;
+				if ( activeIndex < 0 ) { activeIndex = items.length - 1; }
+				if ( activeIndex >= items.length ) { activeIndex = 0; }
+				highlight( box );
+			} else if ( 'Enter' === e.key && open && items[ activeIndex ] ) {
+				// Enter with the list open picks; it never submits the class.
+				e.preventDefault();
+				items[ activeIndex ].dispatchEvent( new MouseEvent( 'mousedown', { bubbles: true, cancelable: true } ) );
+			} else if ( 'Escape' === e.key && open ) {
+				// First Escape closes the list, not the whole modal.
+				e.stopPropagation();
+				hide( e.target );
+			}
+		} );
+	}
+
+	/* ---------------------------------------------------------------
 	 * Class members — type-to-search student field. The visible box only
 	 * finds a student; the hidden member_student_id[] input is what posts,
 	 * exactly as the old <select> did, so saving is unchanged.
@@ -2034,6 +2151,7 @@
 	document.addEventListener( 'DOMContentLoaded', function () {
 		initModals();
 		initMembersRepeater();
+		initTextPickers();
 		initCompanyField();
 		initCreditRepeater();
 		initConfirmForms();

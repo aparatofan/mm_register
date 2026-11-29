@@ -383,6 +383,9 @@ if ( $company_filter ) {
 					}
 					?>
 					<script type="application/json" id="mmr-member-students"><?php echo wp_json_encode( $member_students ); ?></script>
+					<?php /* Suggestions for the members' Own settle / Own company pickers (2.15). */ ?>
+					<script type="application/json" data-pick-source="companies"><?php echo wp_json_encode( array_values( wp_list_pluck( $active_companies, 'name' ) ) ); ?></script>
+					<script type="application/json" data-pick-source="settle"><?php echo wp_json_encode( array_values( $settle_methods ) ); ?></script>
 
 					<template id="mmr-member-row-template">
 						<div class="mmr-member-row">
@@ -392,8 +395,15 @@ if ( $company_filter ) {
 								<div class="mmr-who-results mmr-member-results" hidden></div>
 							</div>
 							<input type="text" name="member_share[]" class="mmr-member-share" inputmode="decimal" placeholder="<?php esc_attr_e( 'equal', 'mm-register' ); ?>">
-							<input type="text" name="member_settle[]" class="mmr-member-settle" list="mmr-settle-methods" autocomplete="off" aria-label="<?php esc_attr_e( 'Own settle method', 'mm-register' ); ?>" placeholder="<?php esc_attr_e( 'as class', 'mm-register' ); ?>">
-							<input type="text" name="member_company[]" class="mmr-member-company" list="mmr-companies" autocomplete="off" aria-label="<?php esc_attr_e( 'Own company', 'mm-register' ); ?>" placeholder="<?php esc_attr_e( 'as class', 'mm-register' ); ?>">
+							<?php /* 2.15: type-to-search pickers (posting the typed name, as before) instead of datalists. */ ?>
+							<div class="mmr-member-picker">
+								<input type="text" name="member_settle[]" class="mmr-member-settle mmr-text-pick" data-pick-source="settle" autocomplete="off" aria-label="<?php esc_attr_e( 'Own settle method', 'mm-register' ); ?>" placeholder="<?php esc_attr_e( 'as class', 'mm-register' ); ?>">
+								<div class="mmr-who-results mmr-text-pick-results" hidden></div>
+							</div>
+							<div class="mmr-member-picker">
+								<input type="text" name="member_company[]" class="mmr-member-company mmr-text-pick" data-pick-source="companies" autocomplete="off" aria-label="<?php esc_attr_e( 'Own company', 'mm-register' ); ?>" placeholder="<?php esc_attr_e( 'Type to search…', 'mm-register' ); ?>">
+								<div class="mmr-who-results mmr-text-pick-results" hidden></div>
+							</div>
 							<button type="button" class="button-link mmr-remove-member" aria-label="<?php esc_attr_e( 'Remove member', 'mm-register' ); ?>">✕</button>
 						</div>
 					</template>

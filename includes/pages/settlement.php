@@ -491,7 +491,7 @@ $line_attrs = function ( $line ) {
 		if ( $p_draft ) {
 			$p_help = array(
 				'invoice'     => __( 'Add the invoice number in Events and tick KSeF. Entering the number issues the event and locks its amount.', 'mm-register' ),
-				'revolut'     => __( 'Sending the Revolut request issues the event and locks its amount.', 'mm-register' ),
+				'revolut'     => __( 'Open the draft to add notes. Ticking Sent there (the Revolut request is out) issues the event and locks its amount.', 'mm-register' ),
 				'cash'        => __( 'Handing over cash is the payment: marking it received issues the event and locks its amount.', 'mm-register' ),
 				'rozliczenie' => __( 'Rozliczenie records prepaid lessons used — it never counts as money owed. Confirming locks the amount.', 'mm-register' ),
 			);
@@ -569,12 +569,13 @@ $line_attrs = function ( $line ) {
 				<?php if ( $p_draft && null !== $panel['drift'] ) : ?>
 					<form method="post" class="mmr-inline-form"><?php $p_hidden( 'update' ); ?><button type="submit" class="button button-primary"><?php esc_html_e( 'Update draft to settlement', 'mm-register' ); ?></button></form>
 				<?php endif; ?>
-				<?php if ( 'invoice' === $p_type ) : ?>
-					<a class="button" href="<?php echo esc_url( mmr_page_url( 'events', array( 'year' => (int) substr( $pe->issue_date, 0, 4 ), 'edit' => (int) $pe->id ) ) ); ?>"><?php esc_html_e( 'Open in Events', 'mm-register' ); ?></a>
-				<?php endif; ?>
-				<?php if ( $p_draft && 'revolut' === $p_type ) : ?>
-					<form method="post" class="mmr-inline-form"><?php $p_hidden( 'issue' ); ?><button type="submit" class="button"><?php esc_html_e( 'Mark as requested', 'mm-register' ); ?></button></form>
-				<?php endif; ?>
+				<?php
+				// 2.15: every event opens in Events — a draft too, whatever its
+				// type, so notes can be added before it is issued. A Revolut
+				// draft is issued there by ticking Sent (auto-issue).
+				$p_open_url = mmr_page_url( 'events', array( 'year' => (int) substr( $pe->issue_date, 0, 4 ), 'edit' => (int) $pe->id ) );
+				?>
+				<a class="button" href="<?php echo esc_url( $p_open_url ); ?>"><?php echo $p_draft ? esc_html__( 'Open draft', 'mm-register' ) : esc_html__( 'Open in Events', 'mm-register' ); ?></a>
 				<?php if ( $p_draft && 'cash' === $p_type ) : ?>
 					<form method="post" class="mmr-inline-form"><?php $p_hidden( 'issue' ); ?><button type="submit" class="button"><?php esc_html_e( 'Mark as received', 'mm-register' ); ?></button></form>
 				<?php endif; ?>
