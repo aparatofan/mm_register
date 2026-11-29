@@ -1031,6 +1031,39 @@
 .mmr-bank-ignored { margin-top: 16px; }
 .mmr-bank-ignored li { display: flex; align-items: center; gap: 10px; }
 
+/* Events → Payment e-mails (2.12) ------------------------------------- */
+.mmr-emails h2 { margin-top: 28px; }
+.mmr-emails .mmr-email-report { margin-bottom: 16px; }
+.mmr-email-table td { vertical-align: top; }
+.mmr-email-table .mmr-check-col,
+.mmr-email-table .mmr-check-cell { width: 36px; text-align: center; }
+.mmr-email-table .mmr-num { text-align: right; font-variant-numeric: tabular-nums; }
+.mmr-email-table .mmr-nowrap { white-space: nowrap; }
+.mmr-email-table .mmr-small { display: block; }
+.mmr-email-row--none td { color: var(--mmr-muted); }
+.mmr-email-none { color: #B54708; }
+.mmr-email-nobody { margin: 4px 0 8px; }
+.mmr-email-nobody summary { cursor: pointer; }
+.mmr-email-nobody ul { margin: 8px 0 0 18px; list-style: disc; }
+.mmr-email-settings { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.mmr-email-settings-form label { display: block; margin: 0 0 10px; font-weight: 600; font-size: 12px; }
+.mmr-email-settings-form label input,
+.mmr-email-settings-form label textarea { display: block; margin-top: 3px; font-weight: 400; }
+.mmr-email-settings-form h3 { margin: 16px 0 8px; }
+.mmr-email-settings-form h3:first-of-type { margin-top: 0; }
+.mmr-email-inline { display: flex; flex-wrap: wrap; gap: 12px; }
+.mmr-email-inline label { flex: 1 1 160px; }
+.mmr-email-inline input { width: 100%; }
+.mmr-email-previews { display: flex; flex-direction: column; gap: 16px; }
+.mmr-email-preview { background: #fff; border: 1px solid var(--mmr-border); border-radius: 6px; overflow: hidden; }
+.mmr-email-preview__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--mmr-border); }
+.mmr-email-preview__head .mmr-inline-form { margin-left: auto; }
+.mmr-email-frame { display: block; width: 100%; height: 640px; border: 0; background: #F3F5F9; }
+.mmr-events .mmr-event-mail { display: block; font-size: 11px; }
+@media (max-width: 1100px) {
+	.mmr-email-settings { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Mobile -------------------------------------------------------------- */
 @media (max-width: 782px) {
 	.mmr-calendar .mmr-day-tabs { display: flex; }

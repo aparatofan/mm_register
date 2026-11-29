@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.11.0
+Stable tag: 2.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,24 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.12.0 =
+* Events → Payment e-mails: reminders for unpaid invoices and thank-you
+  e-mails for payments, in The Blue Tree style (logo header, invoice table,
+  "How to pay" box), with an HTML and a plain-text part.
+* Reminders list unpaid invoices older than "remind after" days; rows not
+  reminded within "remind every" days start ticked. Several invoices for the
+  same person go in one e-mail; partial payments show what is still due.
+  Nothing is sent without pressing Send.
+* Thank-yous: sent from the bank statement's Apply (box ticked by default),
+  or from the list of recent payments not thanked yet. Never sent twice.
+* Classes get a payment contact (name + e-mail) — who receives payment
+  e-mails for a group or company class. A one-to-one class uses the
+  student's own e-mail.
+* Editable texts with placeholders, live previews and "send a test to me".
+  The Events list shows "Reminded 2× · last 20 Nov" / "Thanked …".
+* DB version 2.9 adds mmr_classes.contact_name / contact_email and the
+  mmr_event_emails log table. Export version 9 (classes[].contact_*).
 
 = 2.11.0 =
 * Events → Match bank statement: upload the bank's CSV export (mBank or

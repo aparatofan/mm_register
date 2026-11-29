@@ -15,7 +15,7 @@ The importer is:
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "companies": [],
   "students": [],
   "classes": [],
@@ -48,6 +48,10 @@ payments are stored unassigned.
 **Version 8** (plugin 2.10.0) adds `classes[].prepay_method` and the `credit`
 event source (a prepaid payment's event). A version 7 file imports unchanged:
 `prepay_method` is stored as null (= invoice).
+
+**Version 9** (plugin 2.12.0) adds `classes[].contact_name` /
+`classes[].contact_email`, who receives payment e-mails for the class. A
+version 8 file imports unchanged: no contact is set.
 
 ## References (`ref`)
 
@@ -115,6 +119,8 @@ its class via `class_ref` or `class_name`). Unknown references produce a
 | `settle_method` | string | `invoice` / `REVOLUT` / `rozliczenie` / other |
 | `pay_per_member` | 0 \| 1 | optional, default 0. *Members pay separately*: the Settlement page offers one billable line (and one draft event) per member instead of one for the class |
 | `prepay_method` | `"invoice"` \| `"revolut"` \| `"cash"` \| null | optional (v8). *Prepayments are paid by* — the type of each prepaid payment's event. Absent, `null` or anything else = invoice |
+| `contact_name` | string \| null | optional (v9). Payment contact — who reminders and thank-yous go to |
+| `contact_email` | string \| null | optional (v9). Payment contact's e-mail; empty = the only member's own e-mail |
 | `notes` | string | optional |
 | `status` | `"active"` \| `"archived"` | optional |
 | `members` | array | see below |

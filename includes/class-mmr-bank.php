@@ -1075,7 +1075,7 @@ class MMR_Bank {
 	 *
 	 * @return array
 	 */
-	protected static function partial_totals() {
+	public static function partial_totals() {
 		global $wpdb;
 		$table = MMR_DB::table( 'bank_lines' );
 		$rows = $wpdb->get_results( "SELECT event_ids, amount FROM {$table} WHERE outcome = 'partial'" ); // phpcs:ignore WordPress.DB.PreparedSQL
@@ -1204,11 +1204,12 @@ class MMR_Bank {
 	 * Apply the ticked rows. Every amount is re-read from the register: the
 	 * form only says which line goes with which events.
 	 *
-	 * @param array $preview Stored parse result.
-	 * @param array $choices index => apply, events[], pick, ignore, ignore_account, ignore_name.
-	 * @return array paid (events), partial, ignored, errors[], done[] (messages).
+	 * @param array $preview     Stored parse result.
+	 * @param array $choices     index => apply, events[], pick, ignore, ignore_account, ignore_name.
+	 * @param bool  $send_thanks Send a thank-you e-mail for each payment marked paid (2.12).
+	 * @return array paid (events), partial, ignored, errors[], done[] (messages), thanked, mail_failed[].
 	 */
-	public static function apply( array $preview, array $choices ) {
+	public static function apply( array $preview, array $choices, $send_thanks = false ) {
 		$review = self::review( $preview );
 		$rows = $review['rows'];
 		$report = array(
@@ -1217,6 +1218,8 @@ class MMR_Bank {
 			'ignored' => 0,
 			'errors'  => array(),
 			'done'    => array(),
+			'thanked' => 0,
+			'mail_failed' => array(),
 		);
 
 		foreach ( $choices as $index => $choice ) {
@@ -1277,6 +1280,16 @@ class MMR_Bank {
 				$report['partial']++;
 			} else {
 				$report['paid'] += count( $ids );
+				// Thank-you after the payment is safely recorded; a mail
+				// problem never undoes or blocks the bookkeeping.
+				if ( $send_thanks ) {
+					$mail = MMR_Mail::send_for_events( 'thanks', $ids, $row['date'] );
+					$report['thanked'] += $mail['sent'];
+					$report['mail_failed'] = array_merge( $report['mail_failed'], $mail['failed'] );
+					if ( $mail['sent'] ) {
+						$result['message'] .= ' · ' . __( 'thank-you sent', 'mm-register' );
+					}
+				}
 			}
 			$report['done'][] = $line_label . ' → ' . $result['message'];
 		}

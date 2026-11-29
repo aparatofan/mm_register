@@ -104,6 +104,23 @@ build step.**
   are logged in `mmr_bank_lines` (no account numbers stored), so a statement
   overlapping an earlier one never applies a payment twice. The uploaded file
   itself is only kept in a per-user transient for two hours.
+- **Payment e-mails (2.12)** — *Events → Payment e-mails* sends payment
+  reminders and thank-yous in The Blue Tree house style (header image
+  `assets/img/tbt-email-header.jpg`, inline-styled table layout, plain-text
+  alternative). Recipients come from an event's classes: the class's
+  **payment contact** (`contact_name` / `contact_email`) when set, otherwise —
+  for a one-to-one class with no company — the student's e-mail (`email`,
+  then `email_2`). Group and company classes without a contact, and events
+  with no class, are listed as "nobody to e-mail" with the reason. Messages
+  to the same address are combined. Reminders list unpaid issued events at
+  least *remind after* days old (amount due = amount − partial payments from
+  the bank log); thank-yous go out from the bank statement's Apply (ticked by
+  default) or from the list of payments in the last 60 days not yet thanked.
+  Nothing is sent without a click, and every attempt is logged in
+  `mmr_event_emails` (never a second thank-you). Texts, sender, "How to pay"
+  and timing live in the `mmr_email_settings` option, edited on the same
+  screen with live previews and a test send. Delivery uses `wp_mail()`, so
+  an SMTP plugin on the site decides how mail actually leaves.
 - **Students** and **Classes** as standalone pages: search, status filters,
   archive/restore (never hard delete), modal editing, members repeater with
   per-lesson shares, and a quick-add for new 1-on-1 students. Students carry
@@ -126,7 +143,7 @@ Invoices themselves are still issued in KSeF; Events only records them.
 - Slug `mm-register`, main file `mm-register.php`, everything prefixed `mmr_`.
 - WordPress 6.x, PHP 8.1+. Custom `dbDelta` tables: `mmr_students`,
   `mmr_classes`, `mmr_class_members`, `mmr_lessons`, `mmr_companies`,
-  `mmr_events`, `mmr_event_classes`, `mmr_class_credits`, `mmr_bank_lines`.
+  `mmr_events`, `mmr_event_classes`, `mmr_class_credits`, `mmr_bank_lines`, `mmr_event_emails`.
 - DB version tracked in the `mmr_db_version` option; upgrades run
   automatically on plugin load and are idempotent. The v2.1 upgrade backs up
   `mmr_classes` before dropping its `venue` and `sort_name` columns; v2.2 only
@@ -136,7 +153,9 @@ Invoices themselves are still issued in KSeF; Events only records them.
   `mmr_class_credits` (prepaid-credit payments); nothing existing changes. v2.6 adds
   `mmr_class_credits.student_id` (who paid); existing payments get NULL. v2.7
   adds `mmr_classes.prepay_method`; existing classes get NULL (= invoice).
-  v2.8 only adds `mmr_bank_lines` (bank statement import log).
+  v2.8 only adds `mmr_bank_lines` (bank statement import log). v2.9 adds
+  `mmr_classes.contact_name` / `contact_email` (NULL for existing classes) and
+  the `mmr_event_emails` log.
 - All pages gated by `manage_options`; all writes via nonces + capability
   checks; all SQL via `$wpdb->prepare`; all output escaped.
 - Assets are enqueued **only** on the plugin's own admin screens (avoids the

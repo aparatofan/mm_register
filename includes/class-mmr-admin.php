@@ -79,7 +79,11 @@ class MMR_Admin {
 		// The bank statement review lives under Events: it only ever writes
 		// to events, and shares the page's capability and assets.
 		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-		$this->render( 'bank' === $view ? 'bank.php' : 'events.php' );
+		$views = array(
+			'bank'   => 'bank.php',
+			'emails' => 'emails.php',
+		);
+		$this->render( isset( $views[ $view ] ) ? $views[ $view ] : 'events.php' );
 	}
 
 	/** @return void */
@@ -138,6 +142,9 @@ class MMR_Admin {
 			'bank_apply'            => 'post_bank_apply',
 			'bank_discard'          => 'post_bank_discard',
 			'bank_unignore'         => 'post_bank_unignore',
+			'email_send'            => 'post_email_send',
+			'email_settings'        => 'post_email_settings',
+			'email_test'            => 'post_email_test',
 			'import_data'           => 'post_import_data',
 			'export_data'           => 'post_export_data',
 			'wipe_data'             => 'post_wipe_data',
@@ -300,6 +307,12 @@ class MMR_Admin {
 		// the stored value alone. save_class() whitelists it.
 		if ( isset( $_POST['prepay_method'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$data['prepay_method'] = $this->text( 'prepay_method' );
+		}
+		// Payment contact (2.12): who gets reminders / thank-yous for a group.
+		$data['contact_name'] = $this->text( 'contact_name' );
+		$data['contact_email'] = sanitize_email( $this->text( 'contact_email' ) );
+		if ( '' !== $this->text( 'contact_email' ) && ! is_email( $data['contact_email'] ) ) {
+			$this->redirect( 'classes', __( 'The payment contact e-mail is not a valid address.', 'mm-register' ), array(), true );
 		}
 
 		// Members repeater — parsed first, since the credit rows are checked
@@ -810,7 +823,7 @@ class MMR_Admin {
 			);
 		}
 
-		$report = MMR_Bank::apply( $preview, $choices );
+		$report = MMR_Bank::apply( $preview, $choices, $this->bool( 'send_thanks' ) );
 		set_transient( MMR_Bank::RESULT_KEY . get_current_user_id(), $report, 2 * HOUR_IN_SECONDS );
 
 		$parts = array();
@@ -821,6 +834,14 @@ class MMR_Admin {
 		if ( $report['partial'] ) {
 			/* translators: %d: number of partial payments. */
 			$parts[] = sprintf( _n( '%d partial payment noted.', '%d partial payments noted.', $report['partial'], 'mm-register' ), $report['partial'] );
+		}
+		if ( $report['thanked'] ) {
+			/* translators: %d: number of e-mails. */
+			$parts[] = sprintf( _n( '%d thank-you e-mail sent.', '%d thank-you e-mails sent.', $report['thanked'], 'mm-register' ), $report['thanked'] );
+		}
+		if ( $report['mail_failed'] ) {
+			/* translators: %s: addresses. */
+			$parts[] = sprintf( __( 'E-mail could not be sent to: %s.', 'mm-register' ), implode( ', ', array_unique( $report['mail_failed'] ) ) );
 		}
 		if ( $report['ignored'] ) {
 			/* translators: %d: number of bank lines. */
@@ -848,6 +869,73 @@ class MMR_Admin {
 			MMR_Bank::unignore_account( $this->text( 'account' ) );
 		}
 		$this->redirect( 'events', 'saved', array( 'view' => 'bank' ) );
+	}
+
+	/* --- Payment e-mails (2.12) ---------------------------------------- */
+
+	/** Send the ticked reminders or thank-yous. */
+	protected function post_email_send() {
+		$back = array( 'view' => 'emails' );
+		$kind = 'thanks' === $this->text( 'kind' ) ? 'thanks' : 'reminder';
+		$ids = isset( $_POST['event_ids'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['event_ids'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		if ( empty( $ids ) ) {
+			$this->redirect( 'events', 'nothing', $back );
+		}
+		// send_for_events() re-checks every event (still unpaid / not yet
+		// thanked) before anything goes out.
+		$report = MMR_Mail::send_for_events( $kind, $ids );
+		set_transient( 'mmr_email_result_' . get_current_user_id(), $report, HOUR_IN_SECONDS );
+
+		$parts = array();
+		if ( $report['sent'] ) {
+			$parts[] = 'thanks' === $kind
+				/* translators: %d: number of e-mails. */
+				? sprintf( _n( '%d thank-you e-mail sent.', '%d thank-you e-mails sent.', $report['sent'], 'mm-register' ), $report['sent'] )
+				/* translators: %d: number of e-mails. */
+				: sprintf( _n( '%d reminder sent.', '%d reminders sent.', $report['sent'], 'mm-register' ), $report['sent'] );
+		}
+		if ( $report['failed'] ) {
+			/* translators: %d: number of e-mails. */
+			$parts[] = sprintf( _n( '%d e-mail failed — see below.', '%d e-mails failed — see below.', count( $report['failed'] ), 'mm-register' ), count( $report['failed'] ) );
+		}
+		if ( $report['skipped'] ) {
+			/* translators: %d: number of events. */
+			$parts[] = sprintf( _n( '%d invoice skipped — see below.', '%d invoices skipped — see below.', count( $report['skipped'] ), 'mm-register' ), count( $report['skipped'] ) );
+		}
+		$this->redirect( 'events', $parts ? implode( ' ', $parts ) : 'nothing', $back, ! empty( $report['failed'] ) );
+	}
+
+	/** Save e-mail texts and settings. */
+	protected function post_email_settings() {
+		$fields = array_keys( MMR_Mail::defaults() );
+		$raw = array();
+		foreach ( $fields as $field ) {
+			if ( isset( $_POST[ $field ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+				$raw[ $field ] = wp_unslash( $_POST[ $field ] ); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- sanitised per field in save_settings().
+			}
+		}
+		$result = MMR_Mail::save_settings( $raw );
+		if ( is_wp_error( $result ) ) {
+			$this->redirect( 'events', $result->get_error_message(), array( 'view' => 'emails' ), true );
+		}
+		$this->redirect( 'events', 'saved', array( 'view' => 'emails' ) );
+	}
+
+	/** Send a sample of one template to the owner. */
+	protected function post_email_test() {
+		$kind = 'thanks' === $this->text( 'kind' ) ? 'thanks' : 'reminder';
+		$settings = MMR_Mail::settings();
+		$to = '' !== $settings['reply_to'] ? $settings['reply_to'] : wp_get_current_user()->user_email;
+		$ok = MMR_Mail::send_test( $kind, $to );
+		$this->redirect(
+			'events',
+			$ok
+				/* translators: %s: address. */
+				? sprintf( __( 'Test e-mail sent to %s.', 'mm-register' ), $to )
+				: __( 'The test e-mail could not be sent. Check the site’s mail setup (an SMTP plugin is recommended).', 'mm-register' ),
+			array( 'view' => 'emails' ),
+			! $ok
+		);
 	}
 
 	/* --- Tools --------------------------------------------------------- */

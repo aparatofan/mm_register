@@ -243,6 +243,8 @@ uasort( $sorted, function ( $a, $b ) use ( $order ) {
 			</table>
 			<p class="mmr-bank-actions">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Apply ticked rows', 'mm-register' ); ?></button>
+				<?php /* 2.12: thank-you e-mails for the payments marked paid. */ ?>
+				<label class="mmr-check"><input type="checkbox" name="send_thanks" value="1" checked> <?php esc_html_e( 'Send thank-you e-mails', 'mm-register' ); ?></label>
 				<?php if ( $counts['suggest'] ) : ?>
 					<button type="button" class="button mmr-bank-tick-suggested"><?php esc_html_e( 'Tick all suggestions', 'mm-register' ); ?></button>
 				<?php endif; ?>

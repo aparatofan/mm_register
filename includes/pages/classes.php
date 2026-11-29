@@ -154,6 +154,8 @@ if ( $company_filter ) {
 					'settle_method' => $class->settle_method,
 					'pay_per_member' => (int) $class->pay_per_member,
 					'prepay_method' => MMR_Data::prepay_method( $class ),
+					'contact_name'  => (string) $class->contact_name,
+					'contact_email' => (string) $class->contact_email,
 					'notes'         => $class->notes,
 					'status'        => $class->status,
 					'members'       => $member_json,
@@ -330,6 +332,16 @@ if ( $company_filter ) {
 								</div>
 							</template>
 						</div>
+						<?php /* 2.12: who receives payment reminders and thank-yous. */ ?>
+						<div class="mmr-field">
+							<label for="mmr-class-contact-name"><?php esc_html_e( 'Payment contact — name', 'mm-register' ); ?></label>
+							<input type="text" id="mmr-class-contact-name" name="contact_name" data-field="contact_name" autocomplete="off">
+						</div>
+						<div class="mmr-field">
+							<label for="mmr-class-contact-email"><?php esc_html_e( 'Payment contact — e-mail', 'mm-register' ); ?></label>
+							<input type="email" id="mmr-class-contact-email" name="contact_email" data-field="contact_email" autocomplete="off">
+						</div>
+						<p class="mmr-hint mmr-field--full"><?php esc_html_e( 'Who gets payment reminders and thank-you e-mails. Needed for group classes and company classes; a one-to-one class uses the student’s own e-mail when this is empty.', 'mm-register' ); ?></p>
 						<div class="mmr-field mmr-field--full">
 							<label for="mmr-class-notes"><?php esc_html_e( 'Notes', 'mm-register' ); ?></label>
 							<textarea id="mmr-class-notes" name="notes" data-field="notes" rows="2"></textarea>
