@@ -143,6 +143,7 @@ class MMR_Admin {
 			'bank_discard'          => 'post_bank_discard',
 			'bank_unignore'         => 'post_bank_unignore',
 			'email_send'            => 'post_email_send',
+			'email_dismiss'         => 'post_email_dismiss',
 			'email_settings'        => 'post_email_settings',
 			'email_test'            => 'post_email_test',
 			'import_data'           => 'post_import_data',
@@ -900,8 +901,8 @@ class MMR_Admin {
 
 	/** Send the ticked reminders or thank-yous. */
 	protected function post_email_send() {
-		$back = array( 'view' => 'emails' );
 		$kind = in_array( $this->text( 'kind' ), array( 'request', 'thanks' ), true ) ? $this->text( 'kind' ) : 'reminder';
+		$back = array( 'view' => 'emails', 'open' => $kind );
 		$ids = isset( $_POST['event_ids'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['event_ids'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
 		if ( empty( $ids ) ) {
 			$this->redirect( 'events', 'nothing', $back );
@@ -934,6 +935,29 @@ class MMR_Admin {
 		$this->redirect( 'events', $parts ? implode( ' ', $parts ) : 'nothing', $back, ! empty( $report['failed'] ) );
 	}
 
+	/**
+	 * Skip one e-mail (not needed — it leaves its list unsent), or restore a
+	 * skipped one (2.18).
+	 */
+	protected function post_email_dismiss() {
+		$kind = $this->text( 'kind' );
+		if ( ! in_array( $kind, array( 'request', 'reminder', 'thanks' ), true ) ) {
+			$this->redirect( 'events', 'nothing', array( 'view' => 'emails' ) );
+		}
+		$back = array( 'view' => 'emails', 'open' => $kind );
+		$restore = absint( $this->text( 'restore_id' ) );
+		if ( $restore ) {
+			MMR_Mail::restore( $kind, $restore );
+			$this->redirect( 'events', __( 'Restored — it is back on the list.', 'mm-register' ), $back );
+		}
+		$event_id = absint( $this->text( 'event_id' ) );
+		if ( $event_id ) {
+			MMR_Mail::dismiss( $kind, $event_id );
+			$this->redirect( 'events', __( 'Skipped — removed from the list without sending.', 'mm-register' ), $back );
+		}
+		$this->redirect( 'events', 'nothing', $back );
+	}
+
 	/** Save e-mail texts and settings. */
 	protected function post_email_settings() {
 		$fields = array_keys( MMR_Mail::defaults() );
@@ -945,9 +969,9 @@ class MMR_Admin {
 		}
 		$result = MMR_Mail::save_settings( $raw );
 		if ( is_wp_error( $result ) ) {
-			$this->redirect( 'events', $result->get_error_message(), array( 'view' => 'emails' ), true );
+			$this->redirect( 'events', $result->get_error_message(), array( 'view' => 'emails', 'open' => 'settings' ), true );
 		}
-		$this->redirect( 'events', 'saved', array( 'view' => 'emails' ) );
+		$this->redirect( 'events', 'saved', array( 'view' => 'emails', 'open' => 'settings' ) );
 	}
 
 	/** Send a sample of one template to the owner. */
@@ -962,7 +986,7 @@ class MMR_Admin {
 				/* translators: %s: address. */
 				? sprintf( __( 'Test e-mail sent to %s.', 'mm-register' ), $to )
 				: __( 'The test e-mail could not be sent. Check the site’s mail setup (an SMTP plugin is recommended).', 'mm-register' ),
-			array( 'view' => 'emails' ),
+			array( 'view' => 'emails', 'open' => 'settings' ),
 			! $ok
 		);
 	}

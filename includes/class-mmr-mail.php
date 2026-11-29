@@ -262,7 +262,8 @@ class MMR_Mail {
 	 * Email history per event: reminders (count, last) and thanks (last).
 	 *
 	 * @param int[] $event_ids Event IDs.
-	 * @return array event ID => requested, reminders, last_reminder, thanked, failed.
+	 * @return array event ID => requested, reminders, last_reminder, thanked,
+	 *               failed, dismissed (kind => last date skipped, 2.18).
 	 */
 	public static function history( array $event_ids ) {
 		global $wpdb;
@@ -282,7 +283,12 @@ class MMR_Mail {
 		foreach ( $rows as $row ) {
 			$id = (int) $row->event_id;
 			if ( ! isset( $out[ $id ] ) ) {
-				$out[ $id ] = array( 'requested' => '', 'reminders' => 0, 'last_reminder' => '', 'thanked' => '', 'failed' => '' );
+				$out[ $id ] = array( 'requested' => '', 'reminders' => 0, 'last_reminder' => '', 'thanked' => '', 'failed' => '', 'dismissed' => array() );
+			}
+			// ok = 2 (2.18): skipped by the owner ("not needed"), nothing sent.
+			if ( 2 === (int) $row->ok ) {
+				$out[ $id ]['dismissed'][ $row->kind ] = (string) $row->last_at;
+				continue;
 			}
 			if ( ! (int) $row->ok ) {
 				$out[ $id ]['failed'] = max( $out[ $id ]['failed'], (string) $row->last_at );
@@ -330,6 +336,46 @@ class MMR_Mail {
 			$parts[] = sprintf( __( 'E-mail failed %s', 'mm-register' ), mmr_date_label( substr( $history['failed'], 0, 10 ) ) );
 		}
 		return implode( ' · ', $parts );
+	}
+
+	/**
+	 * Skip an e-mail for an event (2.18): it leaves the list without being
+	 * sent. Logged as ok = 2, so restore() can bring it back.
+	 *
+	 * @param string $kind     request | reminder | thanks.
+	 * @param int    $event_id Event ID.
+	 */
+	public static function dismiss( $kind, $event_id ) {
+		if ( ! in_array( $kind, array( 'request', 'reminder', 'thanks' ), true ) || ! MMR_Data::event( (int) $event_id ) ) {
+			return;
+		}
+		global $wpdb;
+		$wpdb->insert(
+			MMR_DB::table( 'event_emails' ),
+			array(
+				'event_id'  => (int) $event_id,
+				'kind'      => $kind,
+				'recipient' => '',
+				'ok'        => 2,
+				'sent_at'   => current_time( 'mysql' ),
+			),
+			array( '%d', '%s', '%s', '%d', '%s' )
+		);
+	}
+
+	/**
+	 * Undo dismiss(): the e-mail is back on its list.
+	 *
+	 * @param string $kind     request | reminder | thanks.
+	 * @param int    $event_id Event ID.
+	 */
+	public static function restore( $kind, $event_id ) {
+		global $wpdb;
+		$wpdb->delete(
+			MMR_DB::table( 'event_emails' ),
+			array( 'event_id' => (int) $event_id, 'kind' => (string) $kind, 'ok' => 2 ),
+			array( '%d', '%s', '%d' )
+		);
 	}
 
 	/**
@@ -455,6 +501,11 @@ class MMR_Mail {
 				'reason'     => $recipients[ $id ]['reason'],
 				'history'    => $hist,
 				'due'        => 'reminder' !== $kind || ! $hist || '' === $hist['last_reminder'] || $hist['last_reminder'] <= $recent,
+				// Skipped by the owner (2.18). A skipped reminder only holds for
+				// one "remind every" cycle — if the invoice is still unpaid after
+				// that, it comes back. Skipped requests / thank-yous stay skipped.
+				'dismissed'  => ! empty( $hist['dismissed'][ $kind ] )
+					&& ( 'reminder' !== $kind || $hist['dismissed'][ $kind ] > $recent ),
 			);
 		}
 		return $out;

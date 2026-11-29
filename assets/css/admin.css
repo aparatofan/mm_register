@@ -1054,6 +1054,27 @@
 .mmr-email-row--none td { color: var(--mmr-muted); }
 .mmr-email-none { color: #B54708; }
 .mmr-email-nobody { margin: 4px 0 8px; }
+/* 2.18: folded categories with counts, Skip / Restore. */
+.mmr-email-cats { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.mmr-email-cat { background: #fff; border: 1px solid var(--mmr-border); border-radius: 6px; }
+.mmr-email-cat--settings { margin-top: 18px; }
+.mmr-email-cat > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.mmr-email-cat > summary::-webkit-details-marker { display: none; }
+.mmr-email-cat > summary::before { content: "\25B8"; color: var(--mmr-muted); transition: transform .15s; }
+.mmr-email-cat[open] > summary::before { transform: rotate(90deg); }
+.mmr-email-cat[open] > summary { border-bottom: 1px solid var(--mmr-border); }
+.mmr-email-cat__title { font-size: 15px; font-weight: 600; }
+.mmr-email-cat__counts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.mmr-email-count { padding: 1px 8px; border-radius: 999px; background: #F2F4F7; color: #344054; border: 1px solid #D0D5DD; font-size: 12px; line-height: 18px; }
+.mmr-email-count--ready { background: #EEF4FD; color: #0859C6; border-color: #B9D2F6; font-weight: 600; }
+.mmr-email-count--nobody { background: #FFF6ED; color: #B54708; border-color: #F9DBAF; }
+.mmr-email-cat__body { padding: 4px 16px 12px; }
+.mmr-email-table .mmr-email-skip-col,
+.mmr-email-table .mmr-email-skip-cell { width: 44px; text-align: right; }
+.mmr-email-skip { color: var(--mmr-muted); font-size: 12px; }
+.mmr-email-skip:hover { color: #C62828; }
+.mmr-email-nobody li .mmr-email-skip { margin-left: 6px; }
+.mmr-email-dismiss-form { display: none; }
 .mmr-email-nobody summary { cursor: pointer; }
 .mmr-email-nobody ul { margin: 8px 0 0 18px; list-style: disc; }
 .mmr-email-settings { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
