@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.10.0
+Stable tag: 2.11.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,23 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.11.0 =
+* Events → Match bank statement: upload the bank's CSV export (mBank or
+  Revolut) and every incoming
+  payment is matched to the unpaid events it settles — by invoice number
+  (eFA numbers and KSeF reference numbers, several per transfer), then by
+  payer name and amount, including bulk payments without numbers. Rows are
+  Matched (ticked), Suggested or Check; nothing is written until Apply.
+* Applying marks events paid on the bank date and notes bulk payments. A
+  payment smaller than the invoice adds a "partial payment" note and leaves
+  the event unpaid; the next payment for the rest completes it.
+* Transfers from your own accounts are ignored ("Always ignore account", or
+  "Always ignore <payer>" for Revolut, whose export has no sender account).
+* Revolut CSV tested with a real export; its double-encoded Polish letters
+  are repaired.
+  Lines already processed are remembered, so overlapping statements are safe.
+* DB version 2.8 adds the mmr_bank_lines table only.
 
 = 2.10.0 =
 * Prepaid payments become events: a rozliczenie class gets "Prepayments are

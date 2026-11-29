@@ -979,6 +979,58 @@
 .mmr-import-result { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--mmr-border); }
 .mmr-warnings { color: #8a6d00; }
 
+/* Events → Bank statement (2.11) -------------------------------------- */
+.mmr-bank .mmr-bank-upload { margin-bottom: 16px; }
+.mmr-bank .mmr-bank-upload form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mmr-bank .mmr-bank-upload .mmr-hint { margin: 8px 0 0; }
+.mmr-bank .mmr-bank-report { margin-bottom: 16px; }
+.mmr-bank .mmr-bank-report h2 { margin-top: 0; }
+.mmr-bank .mmr-bank-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.mmr-bank .mmr-totals { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mmr-bank-table td { vertical-align: top; }
+.mmr-bank-table .mmr-check-col,
+.mmr-bank-table .mmr-check-cell { width: 36px; text-align: center; }
+.mmr-bank-table .mmr-num { text-align: right; font-variant-numeric: tabular-nums; }
+.mmr-bank-table .mmr-nowrap { white-space: nowrap; }
+.mmr-bank-table { table-layout: fixed; }
+.mmr-bank-table .mmr-bank-col-date { width: 100px; }
+.mmr-bank-table .mmr-bank-col-from { width: 28%; }
+.mmr-bank-table .mmr-bank-col-amount { width: 110px; }
+.mmr-bank-table .mmr-bank-col-match { width: auto; }
+.mmr-bank-table .mmr-bank-from strong { overflow-wrap: anywhere; }
+.mmr-bank-more { margin-top: 4px; }
+.mmr-bank-more summary { cursor: pointer; color: var(--mmr-accent); font-size: 12px; }
+.mmr-bank-table .mmr-bank-title { display: block; overflow-wrap: anywhere; }
+.mmr-bank-row td:first-child { border-left: 4px solid transparent; }
+.mmr-bank-row--match td:first-child { border-left-color: #16803C; }
+.mmr-bank-row--suggest td:first-child { border-left-color: #DC6803; }
+.mmr-bank-row--check td:first-child { border-left-color: #C62828; }
+.mmr-bank-row--ignored { opacity: .65; }
+.mmr-bank .mmr-status-chip {
+	display: inline-block;
+	padding: 1px 8px;
+	border: 1px solid #D0D5DD;
+	border-radius: 999px;
+	background: #F2F4F7;
+	color: #344054;
+	font-size: 12px;
+	line-height: 18px;
+	white-space: nowrap;
+	margin-right: 6px;
+}
+.mmr-bank .mmr-bank-chip--match { background: #ECFDF3; color: #16803C; border-color: #ABEFC6; }
+.mmr-bank .mmr-bank-chip--suggest { background: #FFF6ED; color: #B54708; border-color: #F9DBAF; }
+.mmr-bank .mmr-bank-chip--check { background: #FFF1F1; color: #C62828; border-color: #F5B5B5; }
+.mmr-bank-events { margin: 6px 0 0; }
+.mmr-bank-events li { margin: 2px 0; }
+.mmr-bank-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.mmr-bank-controls select { max-width: 100%; }
+.mmr-bank-controls .mmr-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.mmr-bank-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mmr-bank-discard { margin-top: 4px; }
+.mmr-bank-ignored { margin-top: 16px; }
+.mmr-bank-ignored li { display: flex; align-items: center; gap: 10px; }
+
 /* Mobile -------------------------------------------------------------- */
 @media (max-width: 782px) {
 	.mmr-calendar .mmr-day-tabs { display: flex; }

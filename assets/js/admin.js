@@ -1981,6 +1981,49 @@
 	}
 
 	/* ---------------------------------------------------------------
+	 * Events → Bank statement (2.11)
+	 * ------------------------------------------------------------- */
+
+	// Keeps each review row's "apply" tick consistent with what was chosen in
+	// it: picking an event ticks the row, marking it "not a client payment"
+	// unticks it. The server re-checks every amount, so this is only comfort.
+	function initBank() {
+		var page = document.querySelector( '.mmr-bank' );
+		if ( ! page ) { return; }
+
+		function rowOf( el ) { return el.closest( '.mmr-bank-row' ); }
+		function setApply( row, on ) {
+			var box = row && row.querySelector( '.mmr-bank-apply' );
+			if ( box ) { box.checked = on; }
+		}
+
+		page.addEventListener( 'change', function ( e ) {
+			var t = e.target;
+			var row = rowOf( t );
+			if ( ! row ) { return; }
+			if ( t.matches( '.mmr-bank-pick' ) && t.value ) {
+				setApply( row, true );
+			} else if ( t.matches( '.mmr-bank-events input' ) && t.checked ) {
+				setApply( row, true );
+			} else if ( t.matches( '.mmr-bank-ignore' ) && t.checked ) {
+				setApply( row, false );
+			} else if ( t.matches( '.mmr-bank-apply' ) && t.checked ) {
+				row.querySelectorAll( '.mmr-bank-ignore' ).forEach( function ( box ) { box.checked = false; } );
+			}
+		} );
+
+		var tick = page.querySelector( '.mmr-bank-tick-suggested' );
+		if ( tick ) {
+			tick.addEventListener( 'click', function () {
+				page.querySelectorAll( '.mmr-bank-row[data-status="suggest"]' ).forEach( function ( row ) {
+					setApply( row, true );
+					row.querySelectorAll( '.mmr-bank-ignore' ).forEach( function ( box ) { box.checked = false; } );
+				} );
+			} );
+		}
+	}
+
+	/* ---------------------------------------------------------------
 	 * Boot
 	 * ------------------------------------------------------------- */
 
@@ -1993,6 +2036,7 @@
 		initCalendar();
 		initSettlement();
 		initEvents();
+		initBank();
 	} );
 
 } )();

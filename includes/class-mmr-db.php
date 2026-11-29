@@ -185,6 +185,7 @@ class MMR_DB {
 		$events = self::table( 'events' );
 		$event_classes = self::table( 'event_classes' );
 		$class_credits = self::table( 'class_credits' );
+		$bank_lines = self::table( 'bank_lines' );
 
 		$sql = array();
 
@@ -345,6 +346,31 @@ class MMR_DB {
 			KEY class_student (class_id, student_id)
 		) {$charset_collate};";
 
+		// Bank statement lines already processed (v2.8): an import log, so a
+		// statement overlapping an earlier one never applies a payment twice.
+		// `line_key` identifies the bank line (hash of date, amount, sender
+		// account and description, plus an occurrence number). `outcome` is
+		// paid / partial / ignored and `event_ids` the events it settled; a
+		// partial row's amount is what has been received towards that single
+		// event, which is how the next payment's "still due" is computed.
+		// Event amounts themselves are never changed — this only records money
+		// in. No account numbers are stored. dbDelta adds the table; nothing
+		// existing changes.
+		$sql[] = "CREATE TABLE {$bank_lines} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			line_key VARCHAR(64) NOT NULL,
+			op_date DATE NOT NULL,
+			amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+			counterparty VARCHAR(190) NULL DEFAULT NULL,
+			title VARCHAR(255) NULL DEFAULT NULL,
+			outcome VARCHAR(10) NOT NULL DEFAULT 'paid',
+			event_ids VARCHAR(190) NULL DEFAULT NULL,
+			created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00',
+			PRIMARY KEY  (id),
+			UNIQUE KEY line_key (line_key),
+			KEY outcome (outcome)
+		) {$charset_collate};";
+
 		foreach ( $sql as $statement ) {
 			dbDelta( $statement );
 		}
@@ -367,6 +393,7 @@ class MMR_DB {
 			'events',
 			'event_classes',
 			'class_credits',
+			'bank_lines',
 		);
 	}
 
@@ -400,6 +427,8 @@ class MMR_DB {
 			$wpdb->query( "DROP TABLE IF EXISTS {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL
 		}
 		delete_option( 'mmr_db_version' );
+		delete_option( 'mmr_bank_ignored_accounts' );
+		delete_option( 'mmr_bank_ignored_names' );
 	}
 
 	/**

@@ -76,7 +76,10 @@ class MMR_Admin {
 
 	/** @return void */
 	public function render_events() {
-		$this->render( 'events.php' );
+		// The bank statement review lives under Events: it only ever writes
+		// to events, and shares the page's capability and assets.
+		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$this->render( 'bank' === $view ? 'bank.php' : 'events.php' );
 	}
 
 	/** @return void */
@@ -131,6 +134,10 @@ class MMR_Admin {
 			'settle_event_action'   => 'post_settle_event_action',
 			'settle_add_credit'     => 'post_settle_add_credit',
 			'create_credit_draft'   => 'post_create_credit_draft',
+			'bank_preview'          => 'post_bank_preview',
+			'bank_apply'            => 'post_bank_apply',
+			'bank_discard'          => 'post_bank_discard',
+			'bank_unignore'         => 'post_bank_unignore',
 			'import_data'           => 'post_import_data',
 			'export_data'           => 'post_export_data',
 			'wipe_data'             => 'post_wipe_data',
@@ -749,6 +756,98 @@ class MMR_Admin {
 			$this->redirect( 'settlement', sprintf( __( 'Draft E-%d deleted.', 'mm-register' ), $id ), array( 'period' => $period ) );
 		}
 		$this->redirect( 'settlement', $notice, $back );
+	}
+
+	/* --- Bank statement (2.11) ----------------------------------------- */
+
+	/**
+	 * Read an uploaded statement and keep it for review. Writes nothing to
+	 * the register: matching runs every time the review page is shown.
+	 */
+	protected function post_bank_preview() {
+		$back = array( 'view' => 'bank' );
+		if ( empty( $_FILES['statement']['tmp_name'] ) || ! is_uploaded_file( $_FILES['statement']['tmp_name'] ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			$this->redirect( 'events', __( 'Choose the CSV file exported from the bank.', 'mm-register' ), $back, true );
+		}
+		if ( (int) $_FILES['statement']['size'] > 5 * MB_IN_BYTES ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			$this->redirect( 'events', __( 'That file is too large for a bank statement.', 'mm-register' ), $back, true );
+		}
+		$raw = file_get_contents( $_FILES['statement']['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.Security.ValidatedSanitizedInput
+		$parsed = MMR_Bank::parse( (string) $raw );
+		if ( '' !== $parsed['error'] ) {
+			$this->redirect( 'events', $parsed['error'], $back, true );
+		}
+		$parsed['file'] = isset( $_FILES['statement']['name'] ) ? sanitize_file_name( wp_unslash( $_FILES['statement']['name'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		set_transient( MMR_Bank::PREVIEW_KEY . get_current_user_id(), $parsed, 2 * HOUR_IN_SECONDS );
+		delete_transient( MMR_Bank::RESULT_KEY . get_current_user_id() );
+		wp_safe_redirect( mmr_page_url( 'events', $back ) );
+		exit;
+	}
+
+	/** Apply the ticked rows of the review. */
+	protected function post_bank_apply() {
+		$back = array( 'view' => 'bank' );
+		$preview = get_transient( MMR_Bank::PREVIEW_KEY . get_current_user_id() );
+		if ( ! is_array( $preview ) ) {
+			$this->redirect( 'events', __( 'The statement expired — upload it again.', 'mm-register' ), $back, true );
+		}
+
+		// Only indexes and IDs are read from the form; amounts always come
+		// from the statement and the register.
+		$choices = array();
+		$posted = isset( $_POST['lines'] ) && is_array( $_POST['lines'] ) ? wp_unslash( $_POST['lines'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		foreach ( $posted as $index => $line ) {
+			if ( ! is_array( $line ) ) {
+				continue;
+			}
+			$choices[ absint( $index ) ] = array(
+				'apply'          => ! empty( $line['apply'] ),
+				'events'         => isset( $line['events'] ) ? array_map( 'absint', (array) $line['events'] ) : array(),
+				'pick'           => isset( $line['pick'] ) ? absint( $line['pick'] ) : 0,
+				'ignore'         => ! empty( $line['ignore'] ),
+				'ignore_account' => ! empty( $line['ignore_account'] ),
+				'ignore_name'    => ! empty( $line['ignore_name'] ),
+			);
+		}
+
+		$report = MMR_Bank::apply( $preview, $choices );
+		set_transient( MMR_Bank::RESULT_KEY . get_current_user_id(), $report, 2 * HOUR_IN_SECONDS );
+
+		$parts = array();
+		if ( $report['paid'] ) {
+			/* translators: %d: number of events. */
+			$parts[] = sprintf( _n( '%d event marked paid.', '%d events marked paid.', $report['paid'], 'mm-register' ), $report['paid'] );
+		}
+		if ( $report['partial'] ) {
+			/* translators: %d: number of partial payments. */
+			$parts[] = sprintf( _n( '%d partial payment noted.', '%d partial payments noted.', $report['partial'], 'mm-register' ), $report['partial'] );
+		}
+		if ( $report['ignored'] ) {
+			/* translators: %d: number of bank lines. */
+			$parts[] = sprintf( _n( '%d line ignored.', '%d lines ignored.', $report['ignored'], 'mm-register' ), $report['ignored'] );
+		}
+		if ( $report['errors'] ) {
+			/* translators: %d: number of bank lines. */
+			$parts[] = sprintf( _n( '%d line could not be applied — see below.', '%d lines could not be applied — see below.', count( $report['errors'] ), 'mm-register' ), count( $report['errors'] ) );
+		}
+		$this->redirect( 'events', $parts ? implode( ' ', $parts ) : 'nothing', $back, ! empty( $report['errors'] ) );
+	}
+
+	/** Forget the uploaded statement. */
+	protected function post_bank_discard() {
+		delete_transient( MMR_Bank::PREVIEW_KEY . get_current_user_id() );
+		delete_transient( MMR_Bank::RESULT_KEY . get_current_user_id() );
+		$this->redirect( 'events', 'saved', array( 'view' => 'bank' ) );
+	}
+
+	/** Stop ignoring an account or a payer name. */
+	protected function post_bank_unignore() {
+		if ( '' !== $this->text( 'payer' ) ) {
+			MMR_Bank::unignore_name( $this->text( 'payer' ) );
+		} else {
+			MMR_Bank::unignore_account( $this->text( 'account' ) );
+		}
+		$this->redirect( 'events', 'saved', array( 'view' => 'bank' ) );
 	}
 
 	/* --- Tools --------------------------------------------------------- */
