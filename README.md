@@ -98,7 +98,9 @@ build step.**
   smaller payment against a single invoice adds a *partial payment* note and
   leaves the event unpaid — the amount is never changed — and the next
   payment for the remainder completes it. Transfers from the statement's own
-  accounts, or accounts marked *Always ignore*, are skipped. Processed lines
+  accounts, or accounts / payer names marked *Always ignore* (Revolut exports
+  carry no sender account), are skipped. Revolut's CSV writes Polish letters
+  double-encoded; the parser repairs that before matching. Processed lines
   are logged in `mmr_bank_lines` (no account numbers stored), so a statement
   overlapping an earlier one never applies a payment twice. The uploaded file
   itself is only kept in a per-user transient for two hours.

@@ -21,6 +21,7 @@ if ( $report ) {
 	delete_transient( MMR_Bank::RESULT_KEY . $user_id );
 }
 $ignored_accounts = MMR_Bank::ignored_accounts();
+$ignored_names = MMR_Bank::ignored_names();
 
 $rows = array();
 $events = array();
@@ -224,6 +225,13 @@ uasort( $sorted, function ( $a, $b ) use ( $order ) {
 											echo esc_html( sprintf( __( 'Always ignore account …%s', 'mm-register' ), substr( $row['account'], -4 ) ) );
 											?>
 										</label>
+									<?php elseif ( '' !== $row['counterparty'] ) : ?>
+										<label class="mmr-check"><input type="checkbox" class="mmr-bank-ignore" name="<?php echo esc_attr( $name ); ?>[ignore_name]" value="1">
+											<?php
+											/* translators: %s: payer name. */
+											echo esc_html( sprintf( __( 'Always ignore %s', 'mm-register' ), $row['counterparty'] ) );
+											?>
+										</label>
 									<?php endif; ?>
 								</div>
 								</details>
@@ -250,10 +258,21 @@ uasort( $sorted, function ( $a, $b ) use ( $order ) {
 		</form>
 	<?php endif; ?>
 
-	<?php if ( $ignored_accounts ) : ?>
+	<?php if ( $ignored_accounts || $ignored_names ) : ?>
 		<details class="mmr-bank-ignored">
-			<summary><?php echo esc_html( sprintf( /* translators: %d: number of accounts. */ _n( '%d account always ignored', '%d accounts always ignored', count( $ignored_accounts ), 'mm-register' ), count( $ignored_accounts ) ) ); ?></summary>
+			<summary><?php echo esc_html( sprintf( /* translators: %d: number of accounts and payers. */ _n( '%d account or payer always ignored', '%d accounts or payers always ignored', count( $ignored_accounts ) + count( $ignored_names ), 'mm-register' ), count( $ignored_accounts ) + count( $ignored_names ) ) ); ?></summary>
 			<ul>
+				<?php foreach ( $ignored_names as $payer ) : ?>
+					<li>
+						<span><?php echo esc_html( $payer ); ?></span>
+						<form method="post" class="mmr-inline-form">
+							<?php wp_nonce_field( 'mmr_form' ); ?>
+							<input type="hidden" name="mmr_action" value="bank_unignore">
+							<input type="hidden" name="payer" value="<?php echo esc_attr( $payer ); ?>">
+							<button type="submit" class="button-link"><?php esc_html_e( 'Stop ignoring', 'mm-register' ); ?></button>
+						</form>
+					</li>
+				<?php endforeach; ?>
 				<?php foreach ( $ignored_accounts as $account ) : ?>
 					<li>
 						<code><?php echo esc_html( trim( chunk_split( $account, 4, ' ' ) ) ); ?></code>

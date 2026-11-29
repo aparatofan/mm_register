@@ -806,6 +806,7 @@ class MMR_Admin {
 				'pick'           => isset( $line['pick'] ) ? absint( $line['pick'] ) : 0,
 				'ignore'         => ! empty( $line['ignore'] ),
 				'ignore_account' => ! empty( $line['ignore_account'] ),
+				'ignore_name'    => ! empty( $line['ignore_name'] ),
 			);
 		}
 
@@ -839,9 +840,13 @@ class MMR_Admin {
 		$this->redirect( 'events', 'saved', array( 'view' => 'bank' ) );
 	}
 
-	/** Stop ignoring an account. */
+	/** Stop ignoring an account or a payer name. */
 	protected function post_bank_unignore() {
-		MMR_Bank::unignore_account( $this->text( 'account' ) );
+		if ( '' !== $this->text( 'payer' ) ) {
+			MMR_Bank::unignore_name( $this->text( 'payer' ) );
+		} else {
+			MMR_Bank::unignore_account( $this->text( 'account' ) );
+		}
 		$this->redirect( 'events', 'saved', array( 'view' => 'bank' ) );
 	}
 

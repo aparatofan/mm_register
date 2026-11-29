@@ -428,6 +428,7 @@ class MMR_DB {
 		}
 		delete_option( 'mmr_db_version' );
 		delete_option( 'mmr_bank_ignored_accounts' );
+		delete_option( 'mmr_bank_ignored_names' );
 	}
 
 	/**

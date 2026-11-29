@@ -27,6 +27,12 @@ class MMR_Bank {
 	/** Option holding account numbers (digits only) whose payments are never client payments. */
 	const IGNORE_OPTION = 'mmr_bank_ignored_accounts';
 
+	/**
+	 * Option holding payer names (folded) that are never client payments —
+	 * for banks such as Revolut whose export carries no sender account.
+	 */
+	const IGNORE_NAMES_OPTION = 'mmr_bank_ignored_names';
+
 	/** Transient prefix for the uploaded statement awaiting review. */
 	const PREVIEW_KEY = 'mmr_bank_preview_';
 
@@ -317,6 +323,7 @@ class MMR_Bank {
 			}
 			$raw = false === $converted ? '' : $converted;
 		}
+		$raw = self::repair_double_encoding( $raw );
 		if ( '' === trim( $raw ) ) {
 			$result['error'] = __( 'The file is empty.', 'mm-register' );
 			return $result;
@@ -382,6 +389,37 @@ class MMR_Bank {
 			$result['error'] = __( 'No transactions found in the file.', 'mm-register' );
 		}
 		return $result;
+	}
+
+	/**
+	 * Undo UTF-8 that was encoded twice (Revolut's CSV turns "CHUDZIŃSKI"
+	 * into "CHUDZIÅ\u{83}SKI"). Such a file holds only characters up to
+	 * U+00FF and becomes valid UTF-8 again when those are read back as
+	 * bytes. Correct Polish text never passes both tests — ą, ł, ś… lie
+	 * above U+00FF, and a lone ó/Ó read back as a byte is not valid UTF-8 —
+	 * so a healthy file is returned untouched.
+	 *
+	 * @param string $raw UTF-8 text.
+	 * @return string
+	 */
+	public static function repair_double_encoding( $raw ) {
+		if ( ! function_exists( 'mb_convert_encoding' ) || ! preg_match( '/[\x{80}-\x{FF}]/u', $raw ) || preg_match( '/[^\x{00}-\x{FF}]/u', $raw ) ) {
+			return $raw;
+		}
+		$bytes = mb_convert_encoding( $raw, 'ISO-8859-1', 'UTF-8' );
+		return preg_match( '//u', $bytes ) ? $bytes : $raw;
+	}
+
+	/**
+	 * A payer name without the address some banks append to it
+	 * ("MARIUSZ MIRECKI UL.MADALIŃSKIEGO 57 …" → "MARIUSZ MIRECKI").
+	 *
+	 * @param string $name Name.
+	 * @return string
+	 */
+	public static function clean_name( $name ) {
+		$name = trim( (string) preg_split( '/\s{2,}/', trim( (string) $name ) )[0] );
+		return trim( preg_split( '/\s+(?:UL|AL|OS|PL)(?:\.\s*|\s+)(?=\S)|\s+\d{2}-\d{3}(?:\s|$)/iu', $name )[0] );
 	}
 
 	/**
@@ -476,8 +514,8 @@ class MMR_Bank {
 		if ( '' === $counterparty && preg_match( '/^(?:payment|transfer|money added)\s+from\s+(.+)$/i', $description, $m ) ) {
 			$counterparty = trim( $m[1] );
 		}
-		// A name column padded with its address ("JAN NOWAK  UL. LIPOWA 1").
-		$counterparty = trim( (string) preg_split( '/\s{2,}/', $counterparty )[0] );
+		// A name column padded or followed by its address.
+		$counterparty = self::clean_name( $counterparty );
 
 		// mBank business exports pack everything into one description:
 		// "NAME ADDRESS, TITLE  NAME  ADDRESS  PRZELEW … PRZYCHODZĄCY  ACCOUNT".
@@ -550,7 +588,7 @@ class MMR_Bank {
 			if ( '' !== $next && ! preg_match( '/\d/', $next ) && ! preg_match( '/PRZELEW/i', $next ) ) {
 				$name = $next;
 			} else {
-				$name = preg_split( '/\s+(?:UL\.?|AL\.?|OS\.?|PL\.?)\s*(?=\S)|\s+\d{2}-\d{3}\s/iu', $name )[0];
+				$name = self::clean_name( $name );
 			}
 		}
 		return array(
@@ -592,10 +630,12 @@ class MMR_Bank {
 	 * @param array $events   id => event array (see load_events()).
 	 * @param array $known    line key => outcome, for lines already imported.
 	 * @param array $ignored  Account numbers to ignore.
+	 * @param array $ignored_names Payer names (folded) to ignore.
 	 * @return array[] Rows, in the order of $lines.
 	 */
-	public static function evaluate( array $lines, array $events, array $known, array $ignored ) {
+	public static function evaluate( array $lines, array $events, array $known, array $ignored, array $ignored_names = array() ) {
 		$ignored = array_flip( $ignored );
+		$ignored_names = array_flip( $ignored_names );
 
 		// Reference index: every event, whatever its state, so a payment
 		// quoting a paid invoice or a rozliczenie can be explained.
@@ -625,6 +665,9 @@ class MMR_Bank {
 			} elseif ( '' !== $line['account'] && isset( $ignored[ $line['account'] ] ) ) {
 				$row['status'] = 'ignored';
 				$row['reason'] = __( 'From one of your own accounts.', 'mm-register' );
+			} elseif ( '' !== $line['counterparty'] && isset( $ignored_names[ self::fold( $line['counterparty'] ) ] ) ) {
+				$row['status'] = 'ignored';
+				$row['reason'] = __( 'From a payer you always ignore.', 'mm-register' );
 			} elseif ( 'PLN' !== $line['currency'] ) {
 				$row['status'] = 'check';
 				/* translators: %s: currency code. */
@@ -1095,6 +1138,42 @@ class MMR_Bank {
 	}
 
 	/**
+	 * Payer names always ignored (folded).
+	 *
+	 * @return string[]
+	 */
+	public static function ignored_names() {
+		return array_values( array_filter( array_map( 'strval', (array) get_option( self::IGNORE_NAMES_OPTION, array() ) ) ) );
+	}
+
+	/**
+	 * Add a payer name to the always-ignore list.
+	 *
+	 * @param string $name Payer name as the bank shows it.
+	 */
+	public static function ignore_name( $name ) {
+		$name = self::fold( trim( (string) $name ) );
+		if ( strlen( $name ) < 3 ) {
+			return;
+		}
+		$list = self::ignored_names();
+		if ( ! in_array( $name, $list, true ) ) {
+			$list[] = $name;
+			update_option( self::IGNORE_NAMES_OPTION, $list, false );
+		}
+	}
+
+	/**
+	 * Remove a payer name from the always-ignore list.
+	 *
+	 * @param string $name Folded name.
+	 */
+	public static function unignore_name( $name ) {
+		$list = array_values( array_diff( self::ignored_names(), array( (string) $name ) ) );
+		update_option( self::IGNORE_NAMES_OPTION, $list, false );
+	}
+
+	/**
 	 * Remove an account from the always-ignore list.
 	 *
 	 * @param string $account Account number.
@@ -1116,7 +1195,7 @@ class MMR_Bank {
 		$keys = wp_list_pluck( $preview['lines'], 'key' );
 		$ignored = array_merge( self::ignored_accounts(), (array) $preview['own_accounts'] );
 		return array(
-			'rows'   => self::evaluate( $preview['lines'], $events, self::known_keys( $keys ), $ignored ),
+			'rows'   => self::evaluate( $preview['lines'], $events, self::known_keys( $keys ), $ignored, self::ignored_names() ),
 			'events' => $events,
 		);
 	}
@@ -1126,7 +1205,7 @@ class MMR_Bank {
 	 * form only says which line goes with which events.
 	 *
 	 * @param array $preview Stored parse result.
-	 * @param array $choices index => apply, events[], pick, ignore, ignore_account.
+	 * @param array $choices index => apply, events[], pick, ignore, ignore_account, ignore_name.
 	 * @return array paid (events), partial, ignored, errors[], done[] (messages).
 	 */
 	public static function apply( array $preview, array $choices ) {
@@ -1151,6 +1230,11 @@ class MMR_Bank {
 
 			if ( ! empty( $choice['ignore_account'] ) && '' !== $row['account'] ) {
 				self::ignore_account( $row['account'] );
+				$report['ignored']++;
+				continue;
+			}
+			if ( ! empty( $choice['ignore_name'] ) && '' !== $row['counterparty'] ) {
+				self::ignore_name( $row['counterparty'] );
 				$report['ignored']++;
 				continue;
 			}
