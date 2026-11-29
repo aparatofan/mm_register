@@ -268,7 +268,14 @@ class MMR_Import {
 					$share = ( isset( $member['share_per_lesson'] ) && '' !== $member['share_per_lesson'] && null !== $member['share_per_lesson'] )
 						? mmr_sanitize_money( $member['share_per_lesson'] )
 						: null;
-					$members[] = array( 'student_id' => $student_map[ $sref ], 'share' => $share );
+					// 2.14: optional own settle method / company; absent = as the class.
+					$mcref = isset( $member['company_ref'] ) ? (string) $member['company_ref'] : '';
+					$members[] = array(
+						'student_id'    => $student_map[ $sref ],
+						'share'         => $share,
+						'settle_method' => isset( $member['settle_method'] ) ? sanitize_text_field( (string) $member['settle_method'] ) : '',
+						'company_id'    => ( '' !== $mcref && isset( $company_map[ $mcref ] ) ) ? $company_map[ $mcref ] : 0,
+					);
 					$imported['memberships']++;
 				}
 				MMR_Data::set_members( $id, $members );
@@ -430,6 +437,8 @@ class MMR_Import {
 				$members[] = array(
 					'student_ref'      => isset( $student_ref[ (int) $m->student_id ] ) ? $student_ref[ (int) $m->student_id ] : null,
 					'share_per_lesson' => null === $m->share_per_lesson ? null : (float) $m->share_per_lesson,
+					'settle_method'    => null === $m->settle_method ? null : (string) $m->settle_method,
+					'company_ref'      => ( $m->company_id && isset( $company_ref[ (int) $m->company_id ] ) ) ? $company_ref[ (int) $m->company_id ] : null,
 				);
 			}
 			$credits = array();

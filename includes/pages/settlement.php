@@ -862,8 +862,12 @@ $line_attrs = function ( $line ) {
 							<td class="mmr-select-cell"><?php $render_check_cell( $ml ); ?></td>
 							<td class="mmr-member-line__name"><?php echo esc_html( $ml['name'] ); ?></td>
 							<td></td>
-							<td></td>
-							<td><?php if ( isset( $member_credit[ (int) $row['class_id'] ] ) ) { $render_member_chip( $row['class_id'], $ml['student_id'] ); } ?></td>
+							<?php /* 2.14: only a member's own company / settle method is shown; empty = as the class. */ ?>
+							<td><?php echo ! empty( $ml['own_company'] ) ? esc_html( $ml['company'] ) : ''; ?></td>
+							<td>
+								<?php echo ! empty( $ml['own_method'] ) ? esc_html( $ml['settle_method'] ) : ''; ?>
+								<?php if ( isset( $member_credit[ (int) $row['class_id'] ] ) ) { $render_member_chip( $row['class_id'], $ml['student_id'] ); } ?>
+							</td>
 							<td class="mmr-num"><?php echo (int) $ml['lesson_count']; ?></td>
 							<td class="mmr-muted">
 								<?php if ( $mb_row ) : ?>

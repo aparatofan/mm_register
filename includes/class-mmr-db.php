@@ -249,11 +249,18 @@ class MMR_DB {
 			KEY name (name)
 		) {$charset_collate};";
 
+		// `settle_method` / `company_id` (v2.10 / plugin 2.14): a member's own
+		// way of paying, for "Members pay separately" classes where one member
+		// pays by Revolut and another gets an invoice for their company. NULL =
+		// the class's settle method / no company of their own. dbDelta adds the
+		// columns; existing rows get NULL, so every class bills as before.
 		$sql[] = "CREATE TABLE {$members} (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			class_id BIGINT UNSIGNED NOT NULL,
 			student_id BIGINT UNSIGNED NOT NULL,
 			share_per_lesson DECIMAL(10,2) NULL DEFAULT NULL,
+			settle_method VARCHAR(60) NULL DEFAULT NULL,
+			company_id BIGINT UNSIGNED NULL DEFAULT NULL,
 			PRIMARY KEY  (id),
 			KEY class_id (class_id),
 			KEY student_id (student_id)

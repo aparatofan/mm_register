@@ -770,7 +770,7 @@
 }
 
 /* Members repeater */
-.mmr-member-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 32px; gap: 12px; align-items: center; margin-bottom: 8px; }
+.mmr-member-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 120px minmax(0, 160px) 32px; gap: 12px; align-items: center; margin-bottom: 8px; }
 .mmr-member-row > select,
 .mmr-member-row > input {
 	width: 100%;

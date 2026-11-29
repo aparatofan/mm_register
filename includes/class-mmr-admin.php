@@ -320,15 +320,30 @@ class MMR_Admin {
 		$members = array();
 		$student_ids = isset( $_POST['member_student_id'] ) ? (array) wp_unslash( $_POST['member_student_id'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
 		$shares = isset( $_POST['member_share'] ) ? (array) wp_unslash( $_POST['member_share'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
+		// 2.14: a member's own settle method and company (empty = as the class).
+		$member_methods = isset( $_POST['member_settle'] ) ? (array) wp_unslash( $_POST['member_settle'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
+		$member_companies = isset( $_POST['member_company'] ) ? (array) wp_unslash( $_POST['member_company'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
 		foreach ( $student_ids as $i => $sid ) {
 			$sid = (int) $sid;
 			if ( ! $sid ) {
 				continue;
 			}
 			$share_raw = isset( $shares[ $i ] ) ? trim( (string) $shares[ $i ] ) : '';
+			$company_name = isset( $member_companies[ $i ] ) ? sanitize_text_field( (string) $member_companies[ $i ] ) : '';
+			$member_company_id = 0;
+			if ( '' !== $company_name ) {
+				$company = MMR_Data::company_by_name( $company_name );
+				if ( ! $company ) {
+					/* translators: %s: company name as typed. */
+					$this->redirect( 'classes', sprintf( __( 'Unknown member company "%s" — add it on the Companies page first.', 'mm-register' ), $company_name ), array(), true );
+				}
+				$member_company_id = (int) $company->id;
+			}
 			$members[] = array(
-				'student_id' => $sid,
-				'share'      => ( '' === $share_raw ) ? null : mmr_sanitize_money( $share_raw ),
+				'student_id'    => $sid,
+				'share'         => ( '' === $share_raw ) ? null : mmr_sanitize_money( $share_raw ),
+				'settle_method' => isset( $member_methods[ $i ] ) ? sanitize_text_field( (string) $member_methods[ $i ] ) : '',
+				'company_id'    => $member_company_id,
 			);
 		}
 

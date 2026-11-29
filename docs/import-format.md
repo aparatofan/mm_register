@@ -132,6 +132,8 @@ Each `members` entry:
 |---|---|---|
 | `student_ref` | string | reference (or student name) of a member |
 | `share_per_lesson` | number \| null | member's per-lesson share; `null`/omitted = equal split of `fee` |
+| `settle_method` | string \| null | (2.14) member's own settle method when the class has `pay_per_member`; `null`/omitted = as the class |
+| `company_ref` | string \| null | (2.14) member's own company (a company `ref` or name); `null`/omitted = as the class |
 
 A 1-on-1 class has exactly one member with `share_per_lesson: null`.
 
