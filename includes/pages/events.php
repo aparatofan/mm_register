@@ -171,6 +171,7 @@ if ( ! function_exists( 'mmr_events_sort_header' ) ) {
 				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'mm-register' ); ?></button>
 			</form>
 			<button type="button" class="button button-primary mmr-open-modal" data-modal="mmr-event-modal" data-reset="1"><?php esc_html_e( '+ Add event', 'mm-register' ); ?></button>
+			<a class="button" href="<?php echo esc_url( mmr_page_url( 'events', array( 'view' => 'bank' ) ) ); ?>"><?php esc_html_e( 'Match bank statement', 'mm-register' ); ?></a>
 		</div>
 		<div class="mmr-totals">
 			<span class="mmr-total-chip">

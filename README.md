@@ -81,6 +81,27 @@ build step.**
   from the computed settlement — pick a class, student or company for a month
   and the figure fills itself — and are then frozen as snapshots, so later
   lesson edits never rewrite an issued document.
+- **Bank statement matching (2.11)** — *Events → Match bank statement*
+  reads the bank's CSV export (mBank business and retail formats; Revolut
+  column names are mapped but untested) and proposes, for every incoming
+  payment, the unpaid events it settles. Matching runs in two passes, in
+  integer grosze: (1) document numbers in the transfer title — eFA numbers
+  reduced to `year/month/day/seq`, so `EFA/2026/11/02/1`, `eFA/…/KSeF` and a
+  bare `2026/11/02/15` agree, plus KSeF reference numbers found in an event's
+  number or notes — accepted when the open events quoted add up exactly
+  (several invoices per transfer included); (2) payer name — words from the
+  event's label, its classes, their companies and members — with the amount,
+  or a subset of that payer's open events that adds up (bulk payments with no
+  numbers). Rows are *Matched* (pre-ticked), *Suggested* or *Check*; nothing
+  is written until *Apply*, which re-reads every amount from the register.
+  Paid events get the bank date as paid date; bulk payments get a note. A
+  smaller payment against a single invoice adds a *partial payment* note and
+  leaves the event unpaid — the amount is never changed — and the next
+  payment for the remainder completes it. Transfers from the statement's own
+  accounts, or accounts marked *Always ignore*, are skipped. Processed lines
+  are logged in `mmr_bank_lines` (no account numbers stored), so a statement
+  overlapping an earlier one never applies a payment twice. The uploaded file
+  itself is only kept in a per-user transient for two hours.
 - **Students** and **Classes** as standalone pages: search, status filters,
   archive/restore (never hard delete), modal editing, members repeater with
   per-lesson shares, and a quick-add for new 1-on-1 students. Students carry
@@ -103,7 +124,7 @@ Invoices themselves are still issued in KSeF; Events only records them.
 - Slug `mm-register`, main file `mm-register.php`, everything prefixed `mmr_`.
 - WordPress 6.x, PHP 8.1+. Custom `dbDelta` tables: `mmr_students`,
   `mmr_classes`, `mmr_class_members`, `mmr_lessons`, `mmr_companies`,
-  `mmr_events`, `mmr_event_classes`, `mmr_class_credits`.
+  `mmr_events`, `mmr_event_classes`, `mmr_class_credits`, `mmr_bank_lines`.
 - DB version tracked in the `mmr_db_version` option; upgrades run
   automatically on plugin load and are idempotent. The v2.1 upgrade backs up
   `mmr_classes` before dropping its `venue` and `sort_name` columns; v2.2 only
@@ -113,6 +134,7 @@ Invoices themselves are still issued in KSeF; Events only records them.
   `mmr_class_credits` (prepaid-credit payments); nothing existing changes. v2.6 adds
   `mmr_class_credits.student_id` (who paid); existing payments get NULL. v2.7
   adds `mmr_classes.prepay_method`; existing classes get NULL (= invoice).
+  v2.8 only adds `mmr_bank_lines` (bank statement import log).
 - All pages gated by `manage_options`; all writes via nonces + capability
   checks; all SQL via `$wpdb->prepare`; all output escaped.
 - Assets are enqueued **only** on the plugin's own admin screens (avoids the
