@@ -341,7 +341,7 @@ if ( $company_filter ) {
 							<label for="mmr-class-contact-email"><?php esc_html_e( 'Payment contact — e-mail', 'mm-register' ); ?></label>
 							<input type="email" id="mmr-class-contact-email" name="contact_email" data-field="contact_email" autocomplete="off">
 						</div>
-						<p class="mmr-hint mmr-field--full"><?php esc_html_e( 'Who gets payment reminders and thank-you e-mails. Needed for group classes and company classes; a one-to-one class uses the student’s own e-mail when this is empty.', 'mm-register' ); ?></p>
+						<p class="mmr-hint mmr-field--full"><?php esc_html_e( 'Who gets payment e-mails (requests, reminders, thank-yous). Always used when filled in — for a child, put the parent here. Needed for group and company classes; a one-to-one class uses the student’s own e-mail when this is empty.', 'mm-register' ); ?></p>
 						<div class="mmr-field mmr-field--full">
 							<label for="mmr-class-notes"><?php esc_html_e( 'Notes', 'mm-register' ); ?></label>
 							<textarea id="mmr-class-notes" name="notes" data-field="notes" rows="2"></textarea>
