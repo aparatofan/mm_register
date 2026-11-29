@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.17.1
+Stable tag: 2.18.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,18 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.18.0 =
+* Payment e-mails: the three lists (payment requests, reminders, thank-yous)
+  and the settings are folded sections at the top, each showing its counts
+  ("12 to send · 2 nobody to e-mail · 1 skipped"); open one to work in it.
+  The section you just used stays open after sending or skipping.
+* Skip: any e-mail — including invoices with nobody to e-mail — can be
+  removed from its list without sending (e.g. you contacted them another
+  way). Skipped ones are listed under "skipped" with Restore. A skipped
+  reminder comes back after "remind every" days if the invoice is still
+  unpaid; skipped requests and thank-yous stay skipped. No DB change
+  (logged in mmr_event_emails with ok = 2).
 
 = 2.17.1 =
 * Payment e-mails: when a class's members pay separately, each member's own

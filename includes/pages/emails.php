@@ -1,7 +1,7 @@
 <?php
 /**
  * Events → Emails (2.12): payment requests (2.13), reminders, thank-yous
- * and their settings.
+ * and their settings — as folded categories with Skip / Restore (2.18).
  *
  * Nothing goes out without a click. Reminders list unpaid events older than
  * the "remind after" setting; rows not reminded within "remind every" days
@@ -44,61 +44,6 @@ $previews = array(
 );
 
 $today = current_time( 'Y-m-d' );
-
-/**
- * Split candidates into those with someone to e-mail and the rest, so the
- * rest can be folded away instead of crowding the list.
- *
- * @param array[] $rows Candidates.
- * @return array [ with, without ]
- */
-$split = function ( array $rows ) {
-	$with = array();
-	$without = array();
-	foreach ( $rows as $row ) {
-		if ( empty( $row['to'] ) ) {
-			$without[] = $row;
-		} else {
-			$with[] = $row;
-		}
-	}
-	return array( $with, $without );
-};
-
-/**
- * Folded list of invoices nobody can be e-mailed about, with the reason.
- *
- * @param array[] $rows Candidates without a recipient.
- */
-$nobody_list = function ( array $rows ) {
-	if ( empty( $rows ) ) {
-		return;
-	}
-	?>
-	<details class="mmr-email-nobody">
-		<summary>
-			<?php
-			/* translators: %d: number of invoices. */
-			echo esc_html( sprintf( _n( '%d invoice with nobody to e-mail', '%d invoices with nobody to e-mail', count( $rows ), 'mm-register' ), count( $rows ) ) );
-			?>
-			<span class="mmr-muted"><?php esc_html_e( '— add a payment contact to the class, or the student’s e-mail', 'mm-register' ); ?></span>
-		</summary>
-		<ul>
-			<?php foreach ( $rows as $row ) : ?>
-				<li>
-					<strong><?php echo esc_html( '' !== (string) $row['event']->doc_number ? $row['event']->doc_number : $row['event']->payer_label ); ?></strong>
-					· <?php echo esc_html( $row['event']->payer_label ); ?>
-					· <?php echo esc_html( MMR_Bank::money( $row['due_amount'] ) ); ?>
-					— <span class="mmr-email-none"><?php echo esc_html( $row['reason'] ); ?></span>
-				</li>
-			<?php endforeach; ?>
-		</ul>
-	</details>
-	<?php
-};
-list( $requests_to, $requests_nobody ) = $split( $requests );
-list( $reminders_to, $reminders_nobody ) = $split( $reminders );
-list( $thanks_to, $thanks_nobody ) = $split( $thanks );
 
 /**
  * Recipient cell: names and addresses, or why there is none.
@@ -144,178 +89,216 @@ $recipient_cell = function ( array $row ) {
 		</div>
 	<?php endif; ?>
 
-	<?php /* ------------------------------------------------ Payment requests (2.13) */ ?>
-	<h2><?php esc_html_e( 'New payment requests', 'mm-register' ); ?></h2>
-	<p class="mmr-hint mmr-muted"><?php esc_html_e( 'Issued, unpaid invoices from the last 60 days whose payment request has not been sent yet — send these after the month’s settlement. Several invoices for the same person go in one e-mail.', 'mm-register' ); ?></p>
-	<?php if ( empty( $requests ) ) : ?>
-		<p><?php esc_html_e( 'No new invoices waiting for a payment request.', 'mm-register' ); ?></p>
-	<?php elseif ( empty( $requests_to ) ) : ?>
-		<p><?php esc_html_e( 'None of the new invoices has someone to e-mail yet.', 'mm-register' ); ?></p>
-	<?php else : ?>
-		<form method="post" class="mmr-email-form" data-confirm="<?php esc_attr_e( 'Send the ticked payment requests now?', 'mm-register' ); ?>">
-			<?php wp_nonce_field( 'mmr_form' ); ?>
-			<input type="hidden" name="mmr_action" value="email_send">
-			<input type="hidden" name="kind" value="request">
-			<table class="widefat striped mmr-table mmr-email-table">
-				<thead>
-					<tr>
-						<th class="mmr-check-col"><span class="screen-reader-text"><?php esc_html_e( 'Send', 'mm-register' ); ?></span></th>
-						<th><?php esc_html_e( 'Invoice', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Who', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Issued', 'mm-register' ); ?></th>
-						<th class="mmr-num"><?php esc_html_e( 'To pay', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Send to', 'mm-register' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-				<?php foreach ( $requests_to as $row ) :
-					$event = $row['event'];
-					?>
-					<tr>
-						<td class="mmr-check-cell">
-							<input type="checkbox" name="event_ids[]" value="<?php echo esc_attr( $event->id ); ?>" checked
-								aria-label="<?php echo esc_attr( sprintf( /* translators: %s: payer. */ __( 'Send payment request to %s', 'mm-register' ), $event->payer_label ) ); ?>">
-						</td>
-						<td><?php echo esc_html( '' !== (string) $event->doc_number ? $event->doc_number : '—' ); ?></td>
-						<td>
-							<?php echo esc_html( $event->payer_label ); ?>
-							<?php $period = mmr_sanitize_period( (string) $event->source_period ); ?>
-							<?php if ( $period ) : ?>
-								<span class="mmr-muted mmr-small"><?php echo esc_html( mmr_period_label( $period ) ); ?></span>
-							<?php endif; ?>
-						</td>
-						<td class="mmr-nowrap"><?php echo esc_html( mmr_date_label( $event->issue_date ) ); ?></td>
-						<td class="mmr-num mmr-nowrap"><strong><?php echo esc_html( MMR_Bank::money( $row['due_amount'] ) ); ?></strong></td>
-						<td><?php echo $recipient_cell( $row ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
-					</tr>
-				<?php endforeach; ?>
-				</tbody>
-			</table>
-			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Send ticked payment requests', 'mm-register' ); ?></button></p>
-		</form>
-	<?php endif; ?>
-	<?php $nobody_list( $requests_nobody ); ?>
+	<?php
+	/*
+	 * 2.18: the three lists are folded categories at the top, each with its
+	 * counts in the summary; open one to see and send its e-mails. Any row
+	 * can be skipped ("Skip" — not needed, e.g. you contacted them another
+	 * way): it leaves the list unsent and can be restored from "Skipped".
+	 * The category acted on last stays open after the page reloads.
+	 */
+	$open = isset( $_GET['open'] ) ? sanitize_key( wp_unslash( $_GET['open'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 
-	<?php /* ------------------------------------------------ Reminders */ ?>
-	<h2><?php esc_html_e( 'Payment reminders', 'mm-register' ); ?></h2>
-	<p class="mmr-hint mmr-muted">
-		<?php
-		echo esc_html( sprintf(
-			/* translators: 1: days after issue, 2: days between reminders. */
-			__( 'Unpaid invoices issued at least %1$d days ago. Rows not reminded in the last %2$d days start ticked. Several invoices for the same person go in one e-mail.', 'mm-register' ),
-			(int) $settings['remind_after'],
-			(int) $settings['remind_every']
-		) );
+	$categories = array(
+		'request'  => array(
+			'title'  => __( 'New payment requests', 'mm-register' ),
+			'hint'   => __( 'Issued, unpaid invoices from the last 60 days whose payment request has not been sent yet — send these after the month’s settlement.', 'mm-register' ),
+			'rows'   => $requests,
+			'button' => __( 'Send ticked payment requests', 'mm-register' ),
+			'ask'    => __( 'Send the ticked payment requests now?', 'mm-register' ),
+			'empty'  => __( 'No new invoices waiting for a payment request.', 'mm-register' ),
+		),
+		'reminder' => array(
+			'title'  => __( 'Payment reminders', 'mm-register' ),
+			'hint'   => sprintf(
+				/* translators: 1: days after issue, 2: days between reminders. */
+				__( 'Unpaid invoices issued at least %1$d days ago. Rows not reminded in the last %2$d days start ticked. A skipped reminder comes back after %2$d days if the invoice is still unpaid.', 'mm-register' ),
+				(int) $settings['remind_after'],
+				(int) $settings['remind_every']
+			),
+			'rows'   => $reminders,
+			'button' => __( 'Send ticked reminders', 'mm-register' ),
+			'ask'    => __( 'Send the ticked reminders now?', 'mm-register' ),
+			'empty'  => __( 'Nothing to remind — every invoice old enough is paid.', 'mm-register' ),
+		),
+		'thanks'   => array(
+			'title'  => __( 'Thank-you e-mails', 'mm-register' ),
+			'hint'   => __( 'Payments from the last 60 days without a thank-you — for example ones ticked PAID by hand. The bank statement sends its own when you press Apply.', 'mm-register' ),
+			'rows'   => $thanks,
+			'button' => __( 'Send ticked thank-yous', 'mm-register' ),
+			'ask'    => __( 'Send the ticked thank-you e-mails now?', 'mm-register' ),
+			'empty'  => __( 'Everyone who paid recently has been thanked.', 'mm-register' ),
+		),
+	);
+
+	$doc_of = function ( $event ) {
+		return '' !== (string) $event->doc_number ? $event->doc_number : '—';
+	};
+	?>
+
+	<div class="mmr-email-cats">
+	<?php foreach ( $categories as $kind => $cat ) :
+		$ready = array();
+		$nobody = array();
+		$skipped = array();
+		foreach ( $cat['rows'] as $row ) {
+			if ( ! empty( $row['dismissed'] ) ) {
+				$skipped[] = $row;
+			} elseif ( empty( $row['to'] ) ) {
+				$nobody[] = $row;
+			} else {
+				$ready[] = $row;
+			}
+		}
+		$dismiss_form = 'mmr-email-dismiss-' . $kind;
 		?>
-	</p>
-	<?php if ( empty( $reminders ) ) : ?>
-		<p><?php esc_html_e( 'Nothing to remind — every invoice old enough is paid.', 'mm-register' ); ?></p>
-	<?php elseif ( empty( $reminders_to ) ) : ?>
-		<p><?php esc_html_e( 'None of the unpaid invoices has someone to e-mail yet.', 'mm-register' ); ?></p>
-	<?php else : ?>
-		<form method="post" class="mmr-email-form" data-confirm="<?php esc_attr_e( 'Send the ticked reminders now?', 'mm-register' ); ?>">
+		<?php /* Skip / restore buttons in the rows submit this small form (HTML form attribute), so they never trigger the send. */ ?>
+		<form method="post" id="<?php echo esc_attr( $dismiss_form ); ?>" class="mmr-email-dismiss-form">
 			<?php wp_nonce_field( 'mmr_form' ); ?>
-			<input type="hidden" name="mmr_action" value="email_send">
-			<input type="hidden" name="kind" value="reminder">
-			<table class="widefat striped mmr-table mmr-email-table">
-				<thead>
-					<tr>
-						<th class="mmr-check-col"><span class="screen-reader-text"><?php esc_html_e( 'Send', 'mm-register' ); ?></span></th>
-						<th><?php esc_html_e( 'Invoice', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Who', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Issued', 'mm-register' ); ?></th>
-						<th class="mmr-num"><?php esc_html_e( 'Still to pay', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Send to', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Sent so far', 'mm-register' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-				<?php foreach ( $reminders_to as $row ) :
-					$event = $row['event'];
-					$days = (int) floor( ( strtotime( $today ) - strtotime( $event->issue_date ) ) / DAY_IN_SECONDS );
-					$can = ! empty( $row['to'] );
-					?>
-					<tr class="<?php echo $can ? '' : 'mmr-email-row--none'; ?>">
-						<td class="mmr-check-cell">
-							<?php if ( $can ) : ?>
-								<input type="checkbox" name="event_ids[]" value="<?php echo esc_attr( $event->id ); ?>" <?php checked( $row['due'] ); ?>
-									aria-label="<?php echo esc_attr( sprintf( /* translators: %s: payer. */ __( 'Remind %s', 'mm-register' ), $event->payer_label ) ); ?>">
-							<?php endif; ?>
-						</td>
-						<td><?php echo esc_html( '' !== (string) $event->doc_number ? $event->doc_number : '—' ); ?></td>
-						<td><?php echo esc_html( $event->payer_label ); ?></td>
-						<td class="mmr-nowrap">
-							<?php echo esc_html( mmr_date_label( $event->issue_date ) ); ?>
-							<span class="mmr-muted mmr-small"><?php echo esc_html( sprintf( /* translators: %d: days. */ _n( '%d day ago', '%d days ago', $days, 'mm-register' ), $days ) ); ?></span>
-						</td>
-						<td class="mmr-num mmr-nowrap">
-							<strong><?php echo esc_html( MMR_Bank::money( $row['due_amount'] ) ); ?></strong>
-							<?php if ( $row['paid_part'] ) : ?>
-								<span class="mmr-muted mmr-small"><?php echo esc_html( sprintf( /* translators: %s: amount. */ __( 'of %s', 'mm-register' ), MMR_Bank::money( $row['amount'] ) ) ); ?></span>
-							<?php endif; ?>
-						</td>
-						<td><?php echo $recipient_cell( $row ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
-						<td class="mmr-small"><?php echo esc_html( MMR_Mail::history_label( $row['history'] ) ); ?></td>
-					</tr>
-				<?php endforeach; ?>
-				</tbody>
-			</table>
-			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Send ticked reminders', 'mm-register' ); ?></button></p>
+			<input type="hidden" name="mmr_action" value="email_dismiss">
+			<input type="hidden" name="kind" value="<?php echo esc_attr( $kind ); ?>">
 		</form>
-	<?php endif; ?>
-	<?php $nobody_list( $reminders_nobody ); ?>
 
-	<?php /* ------------------------------------------------ Thank-yous */ ?>
-	<h2><?php esc_html_e( 'Thank-you e-mails not sent yet', 'mm-register' ); ?></h2>
-	<p class="mmr-hint mmr-muted"><?php esc_html_e( 'Payments from the last 60 days without a thank-you — for example ones ticked PAID by hand. The bank statement sends its own when you press Apply.', 'mm-register' ); ?></p>
-	<?php if ( empty( $thanks ) ) : ?>
-		<p><?php esc_html_e( 'Everyone who paid recently has been thanked.', 'mm-register' ); ?></p>
-	<?php elseif ( empty( $thanks_to ) ) : ?>
-		<p><?php esc_html_e( 'Nobody to thank by e-mail among the recent payments.', 'mm-register' ); ?></p>
-	<?php else : ?>
-		<form method="post" class="mmr-email-form" data-confirm="<?php esc_attr_e( 'Send the ticked thank-you e-mails now?', 'mm-register' ); ?>">
-			<?php wp_nonce_field( 'mmr_form' ); ?>
-			<input type="hidden" name="mmr_action" value="email_send">
-			<input type="hidden" name="kind" value="thanks">
-			<table class="widefat striped mmr-table mmr-email-table">
-				<thead>
-					<tr>
-						<th class="mmr-check-col"><span class="screen-reader-text"><?php esc_html_e( 'Send', 'mm-register' ); ?></span></th>
-						<th><?php esc_html_e( 'Invoice', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Who', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Paid', 'mm-register' ); ?></th>
-						<th class="mmr-num"><?php esc_html_e( 'Amount', 'mm-register' ); ?></th>
-						<th><?php esc_html_e( 'Send to', 'mm-register' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-				<?php foreach ( $thanks_to as $row ) :
-					$event = $row['event'];
-					$can = ! empty( $row['to'] );
-					?>
-					<tr class="<?php echo $can ? '' : 'mmr-email-row--none'; ?>">
-						<td class="mmr-check-cell">
-							<?php if ( $can ) : ?>
-								<input type="checkbox" name="event_ids[]" value="<?php echo esc_attr( $event->id ); ?>"
-									aria-label="<?php echo esc_attr( sprintf( /* translators: %s: payer. */ __( 'Thank %s', 'mm-register' ), $event->payer_label ) ); ?>">
-							<?php endif; ?>
-						</td>
-						<td><?php echo esc_html( '' !== (string) $event->doc_number ? $event->doc_number : '—' ); ?></td>
-						<td><?php echo esc_html( $event->payer_label ); ?></td>
-						<td class="mmr-nowrap"><?php echo esc_html( mmr_date_label( $event->paid_date ) ); ?></td>
-						<td class="mmr-num mmr-nowrap"><?php echo esc_html( MMR_Bank::money( $row['amount'] ) ); ?></td>
-						<td><?php echo $recipient_cell( $row ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
-					</tr>
-				<?php endforeach; ?>
-				</tbody>
-			</table>
-			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Send ticked thank-yous', 'mm-register' ); ?></button></p>
-		</form>
-	<?php endif; ?>
-	<?php $nobody_list( $thanks_nobody ); ?>
+		<details class="mmr-email-cat mmr-email-cat--<?php echo esc_attr( $kind ); ?>"<?php echo $open === $kind ? ' open' : ''; ?>>
+			<summary>
+				<span class="mmr-email-cat__title"><?php echo esc_html( $cat['title'] ); ?></span>
+				<span class="mmr-email-cat__counts">
+					<?php if ( $ready ) : ?>
+						<span class="mmr-email-count mmr-email-count--ready"><?php echo esc_html( sprintf( /* translators: %d: number of e-mails. */ _n( '%d to send', '%d to send', count( $ready ), 'mm-register' ), count( $ready ) ) ); ?></span>
+					<?php endif; ?>
+					<?php if ( $nobody ) : ?>
+						<span class="mmr-email-count mmr-email-count--nobody"><?php echo esc_html( sprintf( /* translators: %d: number of invoices. */ _n( '%d nobody to e-mail', '%d nobody to e-mail', count( $nobody ), 'mm-register' ), count( $nobody ) ) ); ?></span>
+					<?php endif; ?>
+					<?php if ( $skipped ) : ?>
+						<span class="mmr-email-count"><?php echo esc_html( sprintf( /* translators: %d: number of e-mails. */ _n( '%d skipped', '%d skipped', count( $skipped ), 'mm-register' ), count( $skipped ) ) ); ?></span>
+					<?php endif; ?>
+					<?php if ( ! $ready && ! $nobody && ! $skipped ) : ?>
+						<span class="mmr-email-count"><?php esc_html_e( 'nothing waiting', 'mm-register' ); ?></span>
+					<?php endif; ?>
+				</span>
+			</summary>
 
-	<?php /* ------------------------------------------------ Settings */ ?>
-	<h2><?php esc_html_e( 'E-mail texts and settings', 'mm-register' ); ?></h2>
+			<div class="mmr-email-cat__body">
+				<p class="mmr-hint mmr-muted"><?php echo esc_html( $cat['hint'] ); ?></p>
+
+				<?php if ( ! $ready && ! $nobody && ! $skipped ) : ?>
+					<p><?php echo esc_html( $cat['empty'] ); ?></p>
+				<?php endif; ?>
+
+				<?php if ( $ready ) : ?>
+					<form method="post" class="mmr-email-form" data-confirm="<?php echo esc_attr( $cat['ask'] ); ?>">
+						<?php wp_nonce_field( 'mmr_form' ); ?>
+						<input type="hidden" name="mmr_action" value="email_send">
+						<input type="hidden" name="kind" value="<?php echo esc_attr( $kind ); ?>">
+						<table class="widefat striped mmr-table mmr-email-table">
+							<thead>
+								<tr>
+									<th class="mmr-check-col"><span class="screen-reader-text"><?php esc_html_e( 'Send', 'mm-register' ); ?></span></th>
+									<th><?php esc_html_e( 'Invoice', 'mm-register' ); ?></th>
+									<th><?php esc_html_e( 'Who', 'mm-register' ); ?></th>
+									<th><?php echo esc_html( 'thanks' === $kind ? __( 'Paid', 'mm-register' ) : __( 'Issued', 'mm-register' ) ); ?></th>
+									<th class="mmr-num"><?php echo esc_html( 'thanks' === $kind ? __( 'Amount', 'mm-register' ) : __( 'To pay', 'mm-register' ) ); ?></th>
+									<th><?php esc_html_e( 'Send to', 'mm-register' ); ?></th>
+									<?php if ( 'reminder' === $kind ) : ?>
+										<th><?php esc_html_e( 'Sent so far', 'mm-register' ); ?></th>
+									<?php endif; ?>
+									<th class="mmr-email-skip-col"><span class="screen-reader-text"><?php esc_html_e( 'Skip', 'mm-register' ); ?></span></th>
+								</tr>
+							</thead>
+							<tbody>
+							<?php foreach ( $ready as $row ) :
+								$event = $row['event'];
+								$ticked = 'request' === $kind || ( 'reminder' === $kind && $row['due'] );
+								?>
+								<tr>
+									<td class="mmr-check-cell">
+										<input type="checkbox" name="event_ids[]" value="<?php echo esc_attr( $event->id ); ?>" <?php checked( $ticked ); ?>
+											aria-label="<?php echo esc_attr( sprintf( /* translators: %s: payer. */ __( 'Send to %s', 'mm-register' ), $event->payer_label ) ); ?>">
+									</td>
+									<td><?php echo esc_html( $doc_of( $event ) ); ?></td>
+									<td>
+										<?php echo esc_html( $event->payer_label ); ?>
+										<?php $period = mmr_sanitize_period( (string) $event->source_period ); ?>
+										<?php if ( $period && 'thanks' !== $kind ) : ?>
+											<span class="mmr-muted mmr-small"><?php echo esc_html( mmr_period_label( $period ) ); ?></span>
+										<?php endif; ?>
+									</td>
+									<td class="mmr-nowrap">
+										<?php if ( 'thanks' === $kind ) : ?>
+											<?php echo esc_html( mmr_date_label( $event->paid_date ) ); ?>
+										<?php else : ?>
+											<?php echo esc_html( mmr_date_label( $event->issue_date ) ); ?>
+											<?php if ( 'reminder' === $kind ) :
+												$days = (int) floor( ( strtotime( $today ) - strtotime( $event->issue_date ) ) / DAY_IN_SECONDS ); ?>
+												<span class="mmr-muted mmr-small"><?php echo esc_html( sprintf( /* translators: %d: days. */ _n( '%d day ago', '%d days ago', $days, 'mm-register' ), $days ) ); ?></span>
+											<?php endif; ?>
+										<?php endif; ?>
+									</td>
+									<td class="mmr-num mmr-nowrap">
+										<strong><?php echo esc_html( MMR_Bank::money( $row['due_amount'] ) ); ?></strong>
+										<?php if ( ! empty( $row['paid_part'] ) ) : ?>
+											<span class="mmr-muted mmr-small"><?php echo esc_html( sprintf( /* translators: %s: amount. */ __( 'of %s', 'mm-register' ), MMR_Bank::money( $row['amount'] ) ) ); ?></span>
+										<?php endif; ?>
+									</td>
+									<td><?php echo $recipient_cell( $row ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
+									<?php if ( 'reminder' === $kind ) : ?>
+										<td class="mmr-small"><?php echo esc_html( MMR_Mail::history_label( $row['history'] ) ); ?></td>
+									<?php endif; ?>
+									<td class="mmr-email-skip-cell">
+										<button type="submit" form="<?php echo esc_attr( $dismiss_form ); ?>" name="event_id" value="<?php echo esc_attr( $event->id ); ?>" class="button-link mmr-email-skip"
+											title="<?php esc_attr_e( 'Not needed — remove from this list without sending', 'mm-register' ); ?>"><?php esc_html_e( 'Skip', 'mm-register' ); ?></button>
+									</td>
+								</tr>
+							<?php endforeach; ?>
+							</tbody>
+						</table>
+						<p><button type="submit" class="button button-primary"><?php echo esc_html( $cat['button'] ); ?></button></p>
+					</form>
+				<?php endif; ?>
+
+				<?php if ( $nobody ) : ?>
+					<details class="mmr-email-nobody">
+						<summary>
+							<?php echo esc_html( sprintf( /* translators: %d: number of invoices. */ _n( '%d invoice with nobody to e-mail', '%d invoices with nobody to e-mail', count( $nobody ), 'mm-register' ), count( $nobody ) ) ); ?>
+							<span class="mmr-muted"><?php esc_html_e( '— add a payment contact to the class, or the student’s e-mail; or skip it', 'mm-register' ); ?></span>
+						</summary>
+						<ul>
+							<?php foreach ( $nobody as $row ) : ?>
+								<li>
+									<strong><?php echo esc_html( '' !== (string) $row['event']->doc_number ? $row['event']->doc_number : $row['event']->payer_label ); ?></strong>
+									· <?php echo esc_html( $row['event']->payer_label ); ?>
+									· <?php echo esc_html( MMR_Bank::money( $row['due_amount'] ) ); ?>
+									— <span class="mmr-email-none"><?php echo esc_html( $row['reason'] ); ?></span>
+									<button type="submit" form="<?php echo esc_attr( $dismiss_form ); ?>" name="event_id" value="<?php echo esc_attr( $row['event']->id ); ?>" class="button-link mmr-email-skip"><?php esc_html_e( 'Skip', 'mm-register' ); ?></button>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</details>
+				<?php endif; ?>
+
+				<?php if ( $skipped ) : ?>
+					<details class="mmr-email-nobody mmr-email-skipped">
+						<summary><?php echo esc_html( sprintf( /* translators: %d: number of e-mails. */ _n( '%d skipped — not sent', '%d skipped — not sent', count( $skipped ), 'mm-register' ), count( $skipped ) ) ); ?></summary>
+						<ul>
+							<?php foreach ( $skipped as $row ) : ?>
+								<li>
+									<strong><?php echo esc_html( '' !== (string) $row['event']->doc_number ? $row['event']->doc_number : $row['event']->payer_label ); ?></strong>
+									· <?php echo esc_html( $row['event']->payer_label ); ?>
+									· <?php echo esc_html( MMR_Bank::money( $row['due_amount'] ) ); ?>
+									<button type="submit" form="<?php echo esc_attr( $dismiss_form ); ?>" name="restore_id" value="<?php echo esc_attr( $row['event']->id ); ?>" class="button-link"><?php esc_html_e( 'Restore', 'mm-register' ); ?></button>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</details>
+				<?php endif; ?>
+			</div>
+		</details>
+	<?php endforeach; ?>
+	</div>
+
+	<details class="mmr-email-cat mmr-email-cat--settings"<?php echo 'settings' === $open ? ' open' : ''; ?>>
+		<summary><span class="mmr-email-cat__title"><?php esc_html_e( 'E-mail texts and settings', 'mm-register' ); ?></span></summary>
+		<div class="mmr-email-cat__body">
 	<p class="mmr-hint mmr-muted"><?php esc_html_e( 'Placeholders: {name} (first name), {full_name}, {document}, {amount}, {month} (lessons’ month), {issue_date}, {due_date} (issue date + "remind after" days), {paid_date}. A blank line starts a new paragraph. The invoice table and "How to pay" box are added automatically.', 'mm-register' ); ?></p>
 
 	<div class="mmr-email-settings">
@@ -378,4 +361,6 @@ $recipient_cell = function ( array $row ) {
 			<?php endforeach; ?>
 		</div>
 	</div>
+		</div>
+	</details>
 </div>
