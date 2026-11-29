@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.13.0
+Stable tag: 2.14.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,16 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.14.0 =
+* Members pay separately, each their own way: in a class's Members list a
+  member can now have an Own settle method and an Own company (empty = as
+  the class). Settlement then drafts that member's event with their method —
+  e.g. one member by Revolut, another by invoice to her company — and the
+  member row shows the method / company that differ from the class. Not
+  applied to rozliczenie (prepaid credit) classes.
+* DB 2.10: class_members gets settle_method and company_id (NULL for every
+  existing row, so nothing bills differently until you set them).
 
 = 2.13.0 =
 * Payment requests: a third e-mail, "New payment requests" at the top of

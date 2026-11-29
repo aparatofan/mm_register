@@ -157,6 +157,10 @@
 			if ( idField ) { idField.value = member.student_id; }
 			if ( search ) { search.value = member.name || ''; }
 			if ( share ) { share.value = ( member.share === null || member.share === '' ) ? '' : member.share; }
+			var settle = frag.querySelector( '.mmr-member-settle' );
+			var company = frag.querySelector( '.mmr-member-company' );
+			if ( settle ) { settle.value = member.settle || ''; }
+			if ( company ) { company.value = member.company || ''; }
 		}
 		rows.appendChild( frag );
 		membersChanged( rows );

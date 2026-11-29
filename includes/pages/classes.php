@@ -126,6 +126,9 @@ if ( $company_filter ) {
 						'student_id' => (int) $member->student_id,
 						'name'       => $member->student_name,
 						'share'      => null === $member->share_per_lesson ? '' : $member->share_per_lesson,
+						// 2.14: own settle method / company; '' = as the class.
+						'settle'     => (string) $member->settle_method,
+						'company'    => ( $member->company_id && isset( $company_names[ (int) $member->company_id ] ) ) ? $company_names[ (int) $member->company_id ] : '',
 					);
 				}
 				$credit_json = array();
@@ -350,9 +353,12 @@ if ( $company_filter ) {
 
 					<h3><?php esc_html_e( 'Members', 'mm-register' ); ?></h3>
 					<p class="mmr-hint"><?php esc_html_e( 'Add each member student. Leave "share" empty for an equal split of the class fee.', 'mm-register' ); ?></p>
+					<p class="mmr-hint"><?php esc_html_e( 'With "Members pay separately", a member can have their own settle method and company — e.g. one pays by Revolut, another gets an invoice for her company. Leave them empty to bill as the class.', 'mm-register' ); ?></p>
 					<div class="mmr-member-row mmr-member-row--head">
 						<span><?php esc_html_e( 'Student', 'mm-register' ); ?></span>
 						<span><?php esc_html_e( 'Share/lesson (zł)', 'mm-register' ); ?></span>
+						<span><?php esc_html_e( 'Own settle', 'mm-register' ); ?></span>
+						<span><?php esc_html_e( 'Own company', 'mm-register' ); ?></span>
 						<span></span>
 					</div>
 					<div id="mmr-members-rows"></div>
@@ -386,6 +392,8 @@ if ( $company_filter ) {
 								<div class="mmr-who-results mmr-member-results" hidden></div>
 							</div>
 							<input type="text" name="member_share[]" class="mmr-member-share" inputmode="decimal" placeholder="<?php esc_attr_e( 'equal', 'mm-register' ); ?>">
+							<input type="text" name="member_settle[]" class="mmr-member-settle" list="mmr-settle-methods" autocomplete="off" aria-label="<?php esc_attr_e( 'Own settle method', 'mm-register' ); ?>" placeholder="<?php esc_attr_e( 'as class', 'mm-register' ); ?>">
+							<input type="text" name="member_company[]" class="mmr-member-company" list="mmr-companies" autocomplete="off" aria-label="<?php esc_attr_e( 'Own company', 'mm-register' ); ?>" placeholder="<?php esc_attr_e( 'as class', 'mm-register' ); ?>">
 							<button type="button" class="button-link mmr-remove-member" aria-label="<?php esc_attr_e( 'Remove member', 'mm-register' ); ?>">✕</button>
 						</div>
 					</template>

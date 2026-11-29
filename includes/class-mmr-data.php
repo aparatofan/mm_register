@@ -323,7 +323,9 @@ class MMR_Data {
 	 * Replace the member set of a class.
 	 *
 	 * @param int   $class_id Class ID.
-	 * @param array $members  List of [ student_id, share_per_lesson|null ].
+	 * @param array $members  List of [ student_id, share|null, settle_method?,
+	 *                        company_id? ]. The last two (2.14) are optional:
+	 *                        absent or empty stores NULL (= as the class).
 	 */
 	public static function set_members( $class_id, $members ) {
 		global $wpdb;
@@ -335,16 +337,58 @@ class MMR_Data {
 				continue;
 			}
 			$share = ( null === $member['share'] || '' === $member['share'] ) ? null : (float) $member['share'];
+			$method = isset( $member['settle_method'] ) ? trim( (string) $member['settle_method'] ) : '';
+			$method = '' === $method ? null : $method;
+			$company_id = ! empty( $member['company_id'] ) ? (int) $member['company_id'] : null;
 			$wpdb->insert(
 				$m,
 				array(
 					'class_id'         => $class_id,
 					'student_id'       => $student_id,
 					'share_per_lesson' => $share,
+					'settle_method'    => $method,
+					'company_id'       => $company_id,
 				),
-				array( '%d', '%d', null === $share ? null : '%f' )
+				array( '%d', '%d', null === $share ? null : '%f', null === $method ? null : '%s', null === $company_id ? null : '%d' )
 			);
 		}
+	}
+
+	/**
+	 * Members' own settle method / company (2.14), for classes billed per member.
+	 *
+	 * Only current members are listed; a former member who still appears in a
+	 * lesson's share snapshot bills as the class does.
+	 *
+	 * @param int[] $class_ids Class IDs.
+	 * @return array class_id => student_id => [ settle_method, company_id, company ].
+	 */
+	public static function member_billing( $class_ids ) {
+		global $wpdb;
+		$class_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $class_ids ) ) ) );
+		if ( empty( $class_ids ) ) {
+			return array();
+		}
+		$m = MMR_DB::table( 'class_members' );
+		$co = MMR_DB::table( 'companies' );
+		$placeholders = implode( ',', array_fill( 0, count( $class_ids ), '%d' ) );
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT cm.class_id, cm.student_id, cm.settle_method, cm.company_id, co.name AS company_name
+			 FROM {$m} cm
+			 LEFT JOIN {$co} co ON co.id = cm.company_id
+			 WHERE cm.class_id IN ({$placeholders})
+			   AND ( cm.settle_method IS NOT NULL OR cm.company_id IS NOT NULL )",
+			$class_ids
+		) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[ (int) $row->class_id ][ (int) $row->student_id ] = array(
+				'settle_method' => (string) $row->settle_method,
+				'company_id'    => $row->company_name ? (int) $row->company_id : 0,
+				'company'       => (string) $row->company_name,
+			);
+		}
+		return $out;
 	}
 
 	/* ---------------------------------------------------------------------
@@ -2844,6 +2888,8 @@ class MMR_Data {
 
 		// settlement() carries the company name only; the payer key needs the ID.
 		$class_rows = self::classes_by_ids( wp_list_pluck( $report['classes'], 'class_id' ) );
+		// Members' own settle method / company (2.14), per-member classes only.
+		$member_billing = self::member_billing( wp_list_pluck( $report['classes'], 'class_id' ) );
 
 		$lines = array();
 		foreach ( $report['classes'] as $row ) {
@@ -2877,13 +2923,32 @@ class MMR_Data {
 
 			foreach ( $row['members'] as $member ) {
 				$sid = (int) $member['student_id'];
-				$line = array_merge( $base, array(
+				$member_base = $base;
+				// 2.14: a member's own settle method and company replace the
+				// class's on their line only. Not for rozliczenie (prepaid
+				// credit) — that bookkeeping follows the class's method, so
+				// neither side of it is overridden here.
+				$own = isset( $member_billing[ $cid ][ $sid ] ) ? $member_billing[ $cid ][ $sid ] : null;
+				if ( $own && 'rozliczenie' !== $type ) {
+					if ( '' !== $own['settle_method'] && 'rozliczenie' !== self::event_type_hint( $own['settle_method'] ) ) {
+						$member_base['settle_method'] = $own['settle_method'];
+						$member_base['type'] = self::event_type_hint( $own['settle_method'] );
+					}
+					if ( $own['company_id'] ) {
+						$member_base['company_id'] = $own['company_id'];
+						$member_base['company'] = $own['company'];
+					}
+				}
+				$line = array_merge( $member_base, array(
 					'key'          => $cid . ':' . $sid,
 					'student_id'   => $sid,
 					'name'         => (string) $member['student_name'],
 					'payer_key'    => 'student:' . $sid,
 					'amount'       => round( (float) $member['total'], 2 ),
 					'lesson_count' => (int) $member['lessons'],
+					// True when this member pays differently from the class.
+					'own_method'   => $member_base['settle_method'] !== $base['settle_method'],
+					'own_company'  => $member_base['company_id'] !== $base['company_id'],
 				) );
 				$line['ineligible_reason'] = self::line_ineligible_reason( $line );
 				$lines[] = $line;
@@ -3047,11 +3112,21 @@ class MMR_Data {
 			$source_id = (int) $first['company_id'];
 		}
 
+		$who_text = '';
+		if ( $first['student_id'] ) {
+			$who_text = $first['name'];
+			// A member with their own company (2.14): name it too, so the
+			// register says who is invoiced and bank matching sees the name.
+			if ( ! empty( $first['own_company'] ) && '' !== $first['company'] ) {
+				$who_text .= ' · ' . $first['company'];
+			}
+		}
+
 		$id = self::save_event( array(
 			'type'          => $first['type'],
 			'issue_date'    => current_time( 'Y-m-d' ),
 			'class_ids'     => $class_ids,
-			'who_text'      => $first['student_id'] ? $first['name'] : '',
+			'who_text'      => $who_text,
 			'amount'        => $total,
 			'lines_total'   => $total,
 			'source_period' => $period,
