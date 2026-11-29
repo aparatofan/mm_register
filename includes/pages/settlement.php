@@ -519,7 +519,7 @@ $line_attrs = function ( $line ) {
 						$pl = isset( $lines_by_key[ $key ] ) ? $lines_by_key[ $key ] : null;
 						if ( $pl ) {
 							/* translators: 1: student name, 2: class name. */
-							$pl_name = $pl['student_id'] ? sprintf( __( '%1$s (%2$s)', 'mm-register' ), $pl['name'], $pl['class_name'] ) : $pl['name'];
+							$pl_name = ( $pl['student_id'] || ! empty( $pl['split'] ) ) ? sprintf( __( '%1$s (%2$s)', 'mm-register' ), $pl['name'], $pl['class_name'] ) : $pl['name'];
 						} else {
 							$parts = explode( ':', $key );
 							$pl_name = isset( $p_class_names[ (int) $parts[0] ] ) ? $p_class_names[ (int) $parts[0] ] : sprintf( '#%s', $key );
@@ -804,10 +804,12 @@ $line_attrs = function ( $line ) {
 						$fee_parts[] = mmr_money( $fee ) . ' ×' . $count;
 					}
 					$row_lines = isset( $class_lines[ (int) $row['class_id'] ] ) ? $class_lines[ (int) $row['class_id'] ] : array();
-					// Members pay separately (≥ 2 members): the member sub-rows are
-					// the billable lines; otherwise the class row is the one line.
-					$member_lines = ( $row_lines && $row_lines[0]['student_id'] ) ? $row_lines : array();
-					$class_line = ( $row_lines && ! $row_lines[0]['student_id'] ) ? $row_lines[0] : null;
+					// Members pay separately (≥ 2 members), or two companies split
+					// the class (2.16): the sub-rows are the billable lines;
+					// otherwise the class row is the one line.
+					$is_split = ( $row_lines && ! empty( $row_lines[0]['split'] ) );
+					$member_lines = ( $row_lines && ( $row_lines[0]['student_id'] || $is_split ) ) ? $row_lines : array();
+					$class_line = ( $row_lines && ! $member_lines ) ? $row_lines[0] : null;
 					?>
 					<tr class="mmr-settle-row<?php echo $member_lines ? ' mmr-per-member' : ''; ?>"
 						data-sort-class="<?php echo esc_attr( $row['class_name'] ); ?>"
@@ -844,7 +846,7 @@ $line_attrs = function ( $line ) {
 						</td>
 						<td class="mmr-event-cell">
 							<?php if ( $member_lines ) : ?>
-								<span class="mmr-muted mmr-small"><?php esc_html_e( 'One event per member ↓', 'mm-register' ); ?></span>
+								<span class="mmr-muted mmr-small"><?php echo $is_split ? esc_html__( 'One event per company (50/50) ↓', 'mm-register' ) : esc_html__( 'One event per member ↓', 'mm-register' ); ?></span>
 							<?php elseif ( $class_line ) : ?>
 								<?php $render_event_cell( $class_line ); ?>
 							<?php endif; ?>

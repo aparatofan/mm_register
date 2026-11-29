@@ -50,10 +50,10 @@ if ( ! function_exists( 'tbt_is_owner' ) ) {
 	}
 }
 
-define( 'MMR_VERSION', '2.15.0' );
+define( 'MMR_VERSION', '2.16.0' );
 
 /** Stored in the mmr_db_version option; bumping it triggers the upgrade routine. */
-define( 'MMR_DB_VERSION', '2.10' );
+define( 'MMR_DB_VERSION', '2.11' );
 define( 'MMR_FILE', __FILE__ );
 define( 'MMR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'MMR_URL', plugin_dir_url( __FILE__ ) );

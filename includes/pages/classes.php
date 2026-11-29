@@ -120,6 +120,8 @@ if ( $company_filter ) {
 				$is_archived = ( 'archived' === $class->status );
 				$company_id = (int) $class->company_id;
 				$company_name = ( $company_id && isset( $company_names[ $company_id ] ) ) ? $company_names[ $company_id ] : '';
+				$company2_id = (int) $class->company2_id;
+				$company2_name = ( $company2_id && isset( $company_names[ $company2_id ] ) ) ? $company_names[ $company2_id ] : '';
 				$member_json = array();
 				foreach ( $members as $member ) {
 					$member_json[] = array(
@@ -154,6 +156,7 @@ if ( $company_filter ) {
 					'client_type'   => $class->client_type,
 					'company_id'    => $company_id ? $company_id : '',
 					'company'       => $company_name,
+					'company_2'     => $company2_name,
 					'settle_method' => $class->settle_method,
 					'pay_per_member' => (int) $class->pay_per_member,
 					'prepay_method' => MMR_Data::prepay_method( $class ),
@@ -169,7 +172,7 @@ if ( $company_filter ) {
 					<td><strong><?php echo esc_html( $class->name ); ?></strong></td>
 					<td><?php echo mmr_money_esc( $class->fee ); ?></td>
 					<td><?php echo esc_html( $class->client_type ); ?></td>
-					<td><?php echo esc_html( $company_name ); ?></td>
+					<td><?php echo esc_html( '' !== $company2_name ? $company_name . ' + ' . $company2_name : $company_name ); ?></td>
 					<td><?php echo esc_html( $class->settle_method ); ?></td>
 					<td>
 						<span title="<?php echo esc_attr( implode( ', ', $member_names ) ); ?>"><?php echo count( $members ); ?></span>
@@ -256,8 +259,20 @@ if ( $company_filter ) {
 						</div>
 						<div class="mmr-field">
 							<label for="mmr-class-company"><?php esc_html_e( 'Company (optional)', 'mm-register' ); ?></label>
-							<input type="text" id="mmr-class-company" name="company" data-field="company" list="mmr-companies" autocomplete="off" placeholder="<?php esc_attr_e( 'Type to search companies', 'mm-register' ); ?>">
+							<div class="mmr-text-picker">
+								<input type="text" id="mmr-class-company" name="company" data-field="company" class="mmr-text-pick" data-pick-source="companies" autocomplete="off" placeholder="<?php esc_attr_e( 'Type to search companies', 'mm-register' ); ?>">
+								<div class="mmr-who-results mmr-text-pick-results" hidden></div>
+							</div>
 							<a class="mmr-field-link" href="<?php echo esc_url( mmr_page_url( 'companies' ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Manage companies →', 'mm-register' ); ?></a>
+						</div>
+						<?php /* 2.16: a second company paying half — Settlement bills the class as two invoices, 50/50. */ ?>
+						<div class="mmr-field">
+							<label for="mmr-class-company-2"><?php esc_html_e( 'Second company — pays half (optional)', 'mm-register' ); ?></label>
+							<div class="mmr-text-picker">
+								<input type="text" id="mmr-class-company-2" name="company_2" data-field="company_2" class="mmr-text-pick" data-pick-source="companies" autocomplete="off" placeholder="<?php esc_attr_e( 'Type to search companies', 'mm-register' ); ?>">
+								<div class="mmr-who-results mmr-text-pick-results" hidden></div>
+							</div>
+							<span class="mmr-hint"><?php esc_html_e( 'Two companies split the class 50/50: Settlement makes one line and one invoice event per company.', 'mm-register' ); ?></span>
 						</div>
 						<div class="mmr-field">
 							<label for="mmr-class-settle"><?php esc_html_e( 'Settle method', 'mm-register' ); ?></label>

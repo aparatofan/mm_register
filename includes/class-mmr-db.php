@@ -216,6 +216,9 @@ class MMR_DB {
 		// `contact_name` / `contact_email` (v2.9 / plugin 2.12): who receives
 		// payment emails for the class — set for group classes, where no single
 		// member is the payer. NULL = use the only member's own e-mail.
+		// `company2_id` (v2.11 / plugin 2.16): a second company paying half
+		// of the class — Settlement then bills it as two lines, 50/50, one
+		// invoice per company. NULL (every existing row) = one payer as before.
 		$sql[] = "CREATE TABLE {$classes} (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(190) NOT NULL,
@@ -224,6 +227,7 @@ class MMR_DB {
 			settle_method VARCHAR(60) NULL DEFAULT NULL,
 			prepay_method VARCHAR(10) NULL DEFAULT NULL,
 			company_id BIGINT UNSIGNED NULL DEFAULT NULL,
+			company2_id BIGINT UNSIGNED NULL DEFAULT NULL,
 			pay_per_member TINYINT(1) NOT NULL DEFAULT 0,
 			contact_name VARCHAR(190) NULL DEFAULT NULL,
 			contact_email VARCHAR(190) NULL DEFAULT NULL,

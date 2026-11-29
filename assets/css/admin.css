@@ -783,6 +783,8 @@
 .mmr-member-picker { position: relative; min-width: 0; }
 .mmr-member-picker .mmr-member-search,
 .mmr-member-picker .mmr-text-pick { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+.mmr-text-picker { position: relative; min-width: 0; }
+.mmr-text-picker .mmr-text-pick { width: 100%; max-width: 100%; box-sizing: border-box; }
 /* Own settle / Own company suggestions (2.15): wider than their column,
    anchored right so they stay inside the modal. */
 .mmr-member-picker .mmr-text-pick-results { left: auto; min-width: 240px; }

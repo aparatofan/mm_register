@@ -271,8 +271,8 @@ class MMR_Admin {
 	 *
 	 * @return int|null 0 = none, >0 = resolved id, null = unknown name.
 	 */
-	protected function resolve_company() {
-		$name = $this->text( 'company' );
+	protected function resolve_company( $field = 'company' ) {
+		$name = $this->text( $field );
 		if ( '' === $name ) {
 			return 0;
 		}
@@ -289,12 +289,22 @@ class MMR_Admin {
 			$this->redirect( 'classes', 'Unknown company — add it on the Companies page first.', array(), true );
 		}
 
+		// 2.16: a second company paying half (empty = none).
+		$company2_id = $this->resolve_company( 'company_2' );
+		if ( null === $company2_id ) {
+			$this->redirect( 'classes', __( 'Unknown second company — add it on the Companies page first.', 'mm-register' ), array(), true );
+		}
+		if ( $company2_id && ( ! $company_id || $company2_id === $company_id ) ) {
+			$this->redirect( 'classes', __( 'The second company needs a different first company.', 'mm-register' ), array(), true );
+		}
+
 		$data = array(
 			'name'          => $this->text( 'name' ),
 			'fee'           => $this->money( 'fee' ),
 			'client_type'   => $this->text( 'client_type' ),
 			'settle_method' => $this->text( 'settle_method' ),
 			'company_id'    => $company_id,
+			'company2_id'   => $company2_id,
 			'pay_per_member' => $this->bool( 'pay_per_member' ),
 			'notes'         => $this->textarea( 'notes' ),
 			'status'        => in_array( $this->text( 'status' ), array( 'active', 'archived' ), true ) ? $this->text( 'status' ) : 'active',
