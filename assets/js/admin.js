@@ -1417,6 +1417,7 @@
 		if ( ! table || ! input ) { return; }
 
 		var methodSelect = document.getElementById( 'mmr-method-filter' );
+		var unsettledBox = document.getElementById( 'mmr-unsettled-filter' );
 		var clearBtn = document.getElementById( 'mmr-class-filter-clear' );
 		var countOut = document.getElementById( 'mmr-class-filter-count' );
 		var footTotal = document.getElementById( 'mmr-class-foot-total' );
@@ -1434,7 +1435,10 @@
 			/* The settle method is the dropdown's job; the text box only
 			   matches class and company. */
 			var method = methodSelect ? methodSelect.value.trim().toLowerCase() : '';
-			var active = '' !== query || '' !== method;
+			/* 2.17: only classes with a line still lacking an issued event,
+			   and within a split class only its unsettled sub-rows. */
+			var unsettledOnly = !! ( unsettledBox && unsettledBox.checked );
+			var active = '' !== query || '' !== method || unsettledOnly;
 			/* Credit-only rows (rozliczenie classes with no lesson this month)
 			   exist only for the rozliczenie filter. */
 			var showCreditOnly = /rozlicz/i.test( method );
@@ -1453,9 +1457,12 @@
 				var match = ( '' === query || -1 !== haystack.indexOf( query ) )
 					&& ( '' === method || ( row.dataset.sortMethod || '' ).trim().toLowerCase() === method );
 				if ( creditOnly && ! showCreditOnly ) { match = false; }
+				if ( unsettledOnly && '1' !== row.dataset.unsettled ) { match = false; }
 
 				group.nodes.forEach( function ( node ) {
-					node.classList.toggle( 'mmr-filtered-out', ! match );
+					var hideNode = ! match
+						|| ( unsettledOnly && node !== row && '1' === node.dataset.settled );
+					node.classList.toggle( 'mmr-filtered-out', hideNode );
 				} );
 
 				if ( ! creditOnly || showCreditOnly ) { counted++; }
@@ -1476,7 +1483,7 @@
 			}
 			/* Only the table's own footer follows the filter. The Month total
 			   and To bill chips stay full-month so the headline figures are
-			   never a filtered half-truth. */
+			   never a filtered half-truth (To bill is already what is left). */
 			if ( footTotal ) {
 				footTotal.textContent = ! active ? fullTotal : formatMoney( total );
 			}
@@ -1487,6 +1494,7 @@
 
 		input.addEventListener( 'input', applyFilter );
 		if ( methodSelect ) { methodSelect.addEventListener( 'change', applyFilter ); }
+		if ( unsettledBox ) { unsettledBox.addEventListener( 'change', applyFilter ); }
 		if ( clearBtn ) {
 			/* Clears the text only; the method dropdown keeps its value. */
 			clearBtn.addEventListener( 'click', function () {

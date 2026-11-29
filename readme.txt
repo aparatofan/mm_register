@@ -3,7 +3,7 @@ Contributors: mariuszmirecki
 Requires at least: 6.0
 Tested up to: 6.5
 Requires PHP: 8.1
-Stable tag: 2.16.0
+Stable tag: 2.17.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,18 @@ Pure PHP + vanilla JavaScript. No jQuery, no external frameworks.
    first). See docs/import-format.md.
 
 == Changelog ==
+
+= 2.17.0 =
+* Settlement "To bill" is now what is left: lines with no issued event yet
+  (a draft still counts as to bill). It falls to 0 zł — and turns green —
+  once everything is issued; the tooltip keeps the month's full figure.
+* Settlement filter: "Show not settled" — only classes with a line still
+  lacking an issued event (and, in a split class, only those sub-rows).
+* Rozliczenie event panel: a Prepaid credit table per line — balance before
+  the month, top-ups in it, lessons this month (count and amount) and the
+  balance after — above Confirm rozliczenie.
+* Events: the Type column is wide enough for "Rozliczenie".
+* No database change.
 
 = 2.16.0 =
 * Two companies per class, 50/50: a class can have a "Second company — pays
